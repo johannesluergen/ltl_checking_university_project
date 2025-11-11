@@ -1,6 +1,17 @@
+<!-- src/App.vue -->
 <template>
-  <main>
-    <h1>LTL Frontend Placeholder</h1>
-    <p>This is a placeholder component.</p>
-  </main>
+    <Header />     
+    <router-view />
+    <SwitchButton />
 </template>
+
+<script setup>
+import Header from '@/components/Header.vue'
+import SwitchButton from '@/components/SwitchButton.vue'
+</script>
+
+<style scoped>
+body{
+  margin: 0;
+}
+</style>
