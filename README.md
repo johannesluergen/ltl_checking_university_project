@@ -71,7 +71,7 @@ ltl/
 
 ### Environment Setup
 
-1. Create and activate a virtual environment:
+1. Create and activate virtual environment:
    ```bash
    python -m venv .venv
    # Windows
