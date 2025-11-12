@@ -1,14 +1,19 @@
+# Python
 .venv/
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.sqlite3
+*.py[cod]
 .DS_Store
+
+# Frontend
+node_modules/
+.eslintcache
+dist/
+
+# Runtime
 uploads/
 !.gitkeep
-.vscode/
-node_modules/
-dist/
 *.log
-.eslintcache
+.env
+
+# IDE
+.vscode/
