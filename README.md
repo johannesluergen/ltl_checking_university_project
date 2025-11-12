@@ -48,6 +48,8 @@ ltl/
 │   │       └── UploadView.vue
 │   └── vite.config.js
 ├── uploads/                   # Runtime storage for uploaded event logs
+├── .flake8
+├── pyproject.toml
 ├── .gitignore                 # Git ignore rules
 └── README.md                  # This document
 ```
