@@ -5,13 +5,15 @@
     @dragenter.prevent="isOver = true"
     @dragleave.prevent="isOver = false"
     @drop.prevent="handleDrop"
+    @click="triggerFileSelect"
     :class="{ over: isOver }"
   >
     <p>Please upload .XES or .CSV file</p>
-    <input type="file" @change="handleFileSelect" hidden />
+    <input type="file" ref="fileInput" accept=".xes,.csv" @change="handleFileSelect" hidden />
   </div>
 
   <p v-if="error" class="error">{{ error }}</p>
+  <p v-if="success" class="success">{{ success }}</p>
 </template>
 
 <script setup>
@@ -22,6 +24,8 @@ const allowedExtensions = ['xes', 'csv']
 
 const isOver = ref(false)
 const error = ref('')
+const success = ref('')
+const fileInput = ref(null)
 const router = useRouter()
 
 function validateFile(file) {
@@ -46,10 +50,35 @@ function handleFileSelect(event) {
   processFile(file)
 }
 
-function processFile(file) {
+function triggerFileSelect() {
+  fileInput.value?.click()
+}
+
+async function processFile(file) {
   error.value = ''
-  if (validateFile(file)) {
+  success.value = ''
+  if (!validateFile(file)) return
+
+  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+  const formData = new FormData()
+  formData.append('file', file)
+
+  try {
+    const resp = await fetch(`${API_BASE}/eventlog/upload`, {
+      method: 'POST',
+      body: formData,
+    })
+    const data = await resp.json().catch(() => null)
+    if (!resp.ok) {
+      const detail = data?.detail || data?.message || 'Upload failed'
+      error.value = detail
+      return
+    }
+    success.value = data?.message || 'Upload successful.'
     router.push('/app')
+  } catch (e) {
+    console.error('Upload failed:', e)
+    error.value = 'Network error while uploading.'
   }
 }
 </script>
@@ -84,6 +113,11 @@ function processFile(file) {
 .error {
   color: red;
   margin-top: 15px;
+}
+
+.success {
+  color: #16a34a;
+  margin-top: 10px;
 }
 
 body {
