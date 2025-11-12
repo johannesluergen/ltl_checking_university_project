@@ -5,16 +5,12 @@ A prototype platform for evaluating Linear Temporal Logic (LTL) rules on process
 - **FastAPI** backend that accepts `.xes` event log uploads and exposes health-check endpoints.
 - **Vue 3 + Vite** frontend scaffold that provides a placeholder UI for uploading logs and navigating future features.
 
-The project is under active development—several components are still stubs or placeholders.
+The project is under active development, hence several components are still stubs or placeholders.
 
 ---
 
 ## Project Structure
 
-.gitattributes
-.husky/
-  pre-commit
-  commit-msg
 ```
 ltl/
 ├── .gitattributes               # Force LF for Husky scripts (cross-platform safety)
@@ -22,7 +18,6 @@ ltl/
 ├── .flake8                      # Backend linting rules
 ├── pyproject.toml               # Black + isort config for backend
 ├── README.md                    # This document
-├── package-lock.json            # Node dependency lockfile (root-level)
 ├── docs/
 │   └── user_manual.md           # Draft user documentation
 ├── backend/
@@ -71,7 +66,7 @@ ltl/
 
 ### Environment Setup
 
-1. Create and activate virtual environment:
+1. Create and activate a virtual environment:
    ```bash
    python -m venv .venv
    # Windows
@@ -95,19 +90,6 @@ The API will be available at **http://127.0.0.1:8000**.
 ### Linting
 
 This project uses Husky to automatically run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
-Windows notes:
-
-- If `black`/`isort` aren’t on PATH, use module form:
-  ```bash
-  python -m black backend
-  python -m isort backend
-  ```
-
-### Available Endpoints
-
-- `GET /api/health` – Simple health probe returning `{"status": "ok"}`.
-- `POST /api/eventlog/upload` – Accepts `.xes` files, stores them under `uploads/`, and responds with storage metadata. Unsupported extensions result in HTTP 400.
-- `GET /` – Returns a minimal identifier payload `{"service": "ltl-backend"}`.
 
 ---
 
@@ -150,6 +132,7 @@ All HTTP clients should reference this variable when implemented.
 ### Linting
 
 Linting and formatting also run automatically via Husky pre-commit hooks.
+
 ---
 
 ## Development Notes & Next Steps
