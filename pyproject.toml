@@ -1,0 +1,11 @@
+[tool.black]
+line-length = 100
+exclude = '(\\.venv|node_modules|uploads)'
+
+[tool.isort]
+profile = "black"
+line_length = 100
+known_first_party = ["backend"]
+src_paths = ["backend"]
+skip = [".venv", "node_modules", "uploads"]
+

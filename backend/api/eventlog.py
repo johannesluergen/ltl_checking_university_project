@@ -1,6 +1,7 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
-from pathlib import Path
 import time
+from pathlib import Path
+
+from fastapi import APIRouter, File, HTTPException, UploadFile
 
 router = APIRouter(prefix="/api/eventlog", tags=["eventlog"])
 
@@ -19,8 +20,7 @@ async def upload_eventlog(file: UploadFile = File(...)):
     extension = Path(file.filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
-            status_code=400,
-            detail="Invalid file type. Only .xes files are supported."
+            status_code=400, detail="Invalid file type. Only .xes files are supported."
         )
 
     # unique file name for storage
@@ -37,6 +37,5 @@ async def upload_eventlog(file: UploadFile = File(...)):
     return {
         "original_filename": file.filename,
         "stored_path": str(stored_path),
-        "message": "Upload successful."
+        "message": "Upload successful.",
     }
-

@@ -35,11 +35,11 @@ ltl/
 │   ├── src/
 │   │   ├── App.vue
 │   │   ├── components/
-│   │   │   ├── Guide.vue
-│   │   │   ├── Header.vue
-│   │   │   ├── Sidebar.vue
-│   │   │   ├── SwitchButton.vue
-│   │   │   └── UploadWindow.vue
+│   │   │  ├── AppGuide.vue
+│   │   │  ├── AppHeader.vue
+│   │   │  ├── AppSidebar.vue
+│   │   │  ├── SwitchButton.vue
+│   │   │  └── UploadWindow.vue
 │   │   ├── main.js
 │   │   ├── router/
 │   │   │   └── index.js
