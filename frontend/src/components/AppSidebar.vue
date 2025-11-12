@@ -38,7 +38,7 @@ aside {
   background-color: #f4f4f4;
   color: #333;
   transition: width 0.3s ease;
-  box-shadow: 2px 0 8px rgba(0,0,0,0.1);
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
   border-radius: 0 8px 8px 0;
   overflow: hidden;
   position: fixed;
@@ -72,7 +72,7 @@ aside.is_expanded {
 }
 
 .menu-toggle:hover {
-  background-color: rgba(0,0,0,0.05);
+  background-color: rgba(0, 0, 0, 0.05);
   border-radius: 4px;
 }
 

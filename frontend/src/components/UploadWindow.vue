@@ -8,7 +8,7 @@
     :class="{ over: isOver }"
   >
     <p>Please upload .XES or .CSV file</p>
-    <input type="file" ref="fileInput" @change="handleFileSelect" hidden />
+    <input type="file" @change="handleFileSelect" hidden />
   </div>
 
   <p v-if="error" class="error">{{ error }}</p>
@@ -18,11 +18,10 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-const allowedExtensions = ['xes', 'csv'] 
+const allowedExtensions = ['xes', 'csv']
 
 const isOver = ref(false)
 const error = ref('')
-const fileInput = ref(null)
 const router = useRouter()
 
 function validateFile(file) {
@@ -77,7 +76,6 @@ function processFile(file) {
   transition: 0.2s;
   background-color: white;
   color: black;
-
 }
 .dropzone.over {
   border-color: #007bff;

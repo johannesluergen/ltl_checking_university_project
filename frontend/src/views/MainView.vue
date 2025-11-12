@@ -1,18 +1,11 @@
 <template>
-    <div class="Sidebar">
-        <Sidebar />
-    </div>
+  <div class="Sidebar">
+    <AppSidebar />
+  </div>
 </template>
 
 <script setup>
-import Sidebar from '@/components/Sidebar.vue'
+import AppSidebar from '@/components/AppSidebar.vue'
 </script>
 
-<style scoped>
-.main-page {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: black;
-}
-</style>
+<style scoped></style>

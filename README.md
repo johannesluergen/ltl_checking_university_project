@@ -79,6 +79,23 @@ uvicorn backend.main:app --reload
 
 The API will be available at **http://127.0.0.1:8000**.
 
+### Linting
+
+Run from the project root after installing `backend/requirements.txt`:
+
+```bash
+isort backend/
+flake8 backend/
+black backend/
+```
+Windows notes:
+
+- If `black`/`isort` aren’t on PATH, use module form:
+  ```bash
+  python -m black backend
+  python -m isort backend
+  ```
+
 ### Available Endpoints
 
 - `GET /api/health` – Simple health probe returning `{"status": "ok"}`.
@@ -123,6 +140,14 @@ VITE_API_BASE_URL=http://127.0.0.1:8000/api
 
 All HTTP clients should reference this variable when implemented.
 
+### Linting
+
+Run from `frontend/`:
+
+```bash
+npm run lint
+npm run format
+```
 ---
 
 ## Development Notes & Next Steps

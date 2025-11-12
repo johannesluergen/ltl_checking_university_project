@@ -1,12 +1,10 @@
 <template>
-    <div class="header">
-        <div class="header-title">LTL Checking</div>
-    </div>
+  <div class="header">
+    <div class="header-title">LTL Checking</div>
+  </div>
 </template>
-<script>
-export default {
-    name: 'Header',
-}
+<script setup>
+// using <script setup> — no component options needed
 </script>
 <style scoped>
 .header {

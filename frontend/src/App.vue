@@ -1,17 +1,17 @@
 <!-- src/App.vue -->
 <template>
-    <Header />     
-    <router-view />
-    <SwitchButton />
+  <AppHeader />
+  <router-view />
+  <SwitchButton />
 </template>
 
 <script setup>
-import Header from '@/components/Header.vue'
+import AppHeader from '@/components/AppHeader.vue'
 import SwitchButton from '@/components/SwitchButton.vue'
 </script>
 
-<style scoped>
-body{
+<style>
+body {
   margin: 0;
 }
 </style>
