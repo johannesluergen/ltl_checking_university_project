@@ -1,3 +1,6 @@
 fastapi
 uvicorn[standard]
 python-multipart
+flake8
+black
+isort

@@ -7,3 +7,8 @@ __pycache__/
 .DS_Store
 uploads/
 !.gitkeep
+.vscode/
+node_modules/
+dist/
+*.log
+.eslintcache
