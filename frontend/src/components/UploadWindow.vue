@@ -13,7 +13,6 @@
   </div>
 
   <p v-if="error" class="error">{{ error }}</p>
-  <p v-if="success" class="success">{{ success }}</p>
 </template>
 
 <script setup>
@@ -24,7 +23,6 @@ const allowedExtensions = ['xes', 'csv']
 
 const isOver = ref(false)
 const error = ref('')
-const success = ref('')
 const fileInput = ref(null)
 const router = useRouter()
 
@@ -56,7 +54,6 @@ function triggerFileSelect() {
 
 async function processFile(file) {
   error.value = ''
-  success.value = ''
   if (!validateFile(file)) return
 
   const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
@@ -74,8 +71,17 @@ async function processFile(file) {
       error.value = detail
       return
     }
-    success.value = data?.message || 'Upload successful.'
-    router.push('/app')
+    // Expect mapping flow always
+    if (data?.mapping_required && data?.temp_file && data?.file_type) {
+      if (Array.isArray(data.columns)) {
+        sessionStorage.setItem('uploadColumns', JSON.stringify(data.columns))
+      } else {
+        sessionStorage.removeItem('uploadColumns')
+      }
+      router.push({ path: '/map', query: { file: data.temp_file, type: data.file_type } })
+    } else {
+      error.value = 'Unexpected server response.'
+    }
   } catch (e) {
     console.error('Upload failed:', e)
     error.value = 'Network error while uploading.'

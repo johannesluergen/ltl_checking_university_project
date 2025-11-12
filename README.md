@@ -15,8 +15,7 @@ The project is under active development—several components are still stubs or 
 ltl/
 ├── backend/
 │   ├── api/
-│   │   ├── eventlog.py        # Event log upload endpoint
-│   │   └── health.py          # API health-check endpoint
+│   │   └── heventlog.py        # Event log upload endpoint
 │   ├── __init__.py            # Marks backend as a Python package
 │   ├── services/
 │   │   └── __init__.py        # Placeholder for future business logic
@@ -45,6 +44,8 @@ ltl/
 │   │   │   └── index.js
 │   │   └── views/
 │   │       ├── MainView.vue
+│   │       ├── MapColumnsView.vue
+│   │       ├── VisualizeView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
 ├── uploads/                   # Runtime storage for uploaded event logs
