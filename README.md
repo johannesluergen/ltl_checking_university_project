@@ -1,83 +1,133 @@
-# LTL Conformance Checking Backend
+# LTL Conformance Checking
 
-A prototype backend for evaluating Linear Temporal Logic (LTL) rules on event logs.  
-Implements modular API endpoints for event log upload, rule evaluation, and filtering.
+A prototype platform for evaluating Linear Temporal Logic (LTL) rules on process-mining event logs. The stack currently consists of:
 
----
+- **FastAPI** backend that accepts `.xes` event log uploads and exposes health-check endpoints.
+- **Vue 3 + Vite** frontend scaffold that provides a placeholder UI for uploading logs and navigating future features.
 
-## Getting Started
-
-### 1. Create and activate a virtual environment
-```
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS/Linux
-source .venv/bin/activate
-```
-
-### 2. Install dependencies
-```
-pip install -r backend/requirements.txt
-```
-
-### 3. Run the backend server
-```
-uvicorn backend.app.main:app --reload
-```
-
-The API will be available at  
-**http://127.0.0.1:8000**
-
----
-
-## 4. Test Connection
-Visit:
-```
-http://127.0.0.1:8000/api/health
-```
-
-Expected response:
-```
-{"status": "ok"}
-```
+The project is under active development—several components are still stubs or placeholders.
 
 ---
 
 ## Project Structure
+
 ```
 ltl/
 ├── backend/
-│   ├── app/
-│   │   ├── main.py          # FastAPI entry point
-│   │   ├── api/             # API route files (eventlog, rules, etc.)
-│   │   └── services/        # Business logic (LTL evaluation, PM4Py calls)
-│   ├── requirements.txt     # Backend dependencies
-│   └── Dockerfile           # Container definition
-│
-├── frontend/
-│   ├── package.json         # Frontend dependencies (placeholder)
-│   ├── src/                 # Source code for components
-│   └── public/              # Static assets
-│
+│   ├── api/
+│   │   ├── eventlog.py        # Event log upload endpoint
+│   │   └── health.py          # API health-check endpoint
+│   ├── __init__.py            # Marks backend as a Python package
+│   ├── services/
+│   │   └── __init__.py        # Placeholder for future business logic
+│   ├── main.py                # FastAPI entry point
+│   └── requirements.txt       # Backend Python dependencies
 ├── docs/
-│   ├── index.md             # Documentation index
-│   └── user_manual.md       # User manual draft
-│
-├── uploads/                 # Temporary event log storage
-├── docker-compose.yml       # Local backend/frontend orchestration
-├── .gitignore               # Ignore venv, caches, uploads
-└── README.md                # This file
+│   └── user_manual.md         # Draft user documentation
+├── frontend/
+│   ├── .prettierrc.json       # Frontend formatting rules
+│   ├── eslint.config.js       # ESLint flat configuration
+│   ├── index.html             # Vite dev entrypoint
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── public/
+│   │   └── index.html
+│   ├── src/
+│   │   ├── App.vue
+│   │   ├── components/
+│   │   │   ├── Guide.vue
+│   │   │   ├── Header.vue
+│   │   │   ├── Sidebar.vue
+│   │   │   ├── SwitchButton.vue
+│   │   │   └── UploadWindow.vue
+│   │   ├── main.js
+│   │   ├── router/
+│   │   │   └── index.js
+│   │   └── views/
+│   │       ├── MainView.vue
+│   │       └── UploadView.vue
+│   └── vite.config.js
+├── uploads/                   # Runtime storage for uploaded event logs
+├── .gitignore                 # Git ignore rules
+└── README.md                  # This document
 ```
 
 ---
 
-## Development Notes
+## Backend (FastAPI)
 
-- Framework: **FastAPI**
-- Server: **Uvicorn**
-- Dependencies handled via `requirements.txt`
-- Run locally with `--reload` for auto-restart
-- Default CORS enabled for ports 5173 and 3000 (frontend dev)
+### Environment Setup
+
+1. Create and activate a virtual environment:
+   ```bash
+   python -m venv .venv
+   # Windows
+   .venv\Scripts\activate
+   # macOS / Linux
+   source .venv/bin/activate
+   ```
+2. Install dependencies:
+   ```bash
+   pip install -r backend/requirements.txt
+   ```
+
+### Running the Server
+
+```bash
+uvicorn backend.main:app --reload
+```
+
+The API will be available at **http://127.0.0.1:8000**.
+
+### Available Endpoints
+
+- `GET /api/health` – Simple health probe returning `{"status": "ok"}`.
+- `POST /api/eventlog/upload` – Accepts `.xes` files, stores them under `uploads/`, and responds with storage metadata. Unsupported extensions result in HTTP 400.
+- `GET /` – Returns a minimal identifier payload `{"service": "ltl-backend"}`.
 
 ---
+
+## Frontend (Vue 3 + Vite)
+
+### Environment Setup
+
+```bash
+cd frontend
+npm install
+# or: pnpm install
+```
+
+### Development Server
+
+```bash
+npm run dev
+```
+
+The Vite dev server runs on **http://127.0.0.1:5173** by default.
+
+### Production Build
+
+```bash
+npm run build
+```
+
+Compiled assets are emitted to `frontend/dist/` and can be hosted separately or served by the backend in a future iteration.
+
+### Optional Environment Variables
+
+Create a `.env` file in `frontend/` if you want to configure the backend base URL:
+
+```
+VITE_API_BASE_URL=http://127.0.0.1:8000/api
+```
+
+All HTTP clients should reference this variable when implemented.
+
+---
+
+## Development Notes & Next Steps
+
+- **Backend roadmap:** Populate `backend/services/` with LTL evaluation logic and PM4Py integration, then expose additional API endpoints for rule management and analysis.
+- **Frontend roadmap:** Replace placeholder components with production-ready UI, hook the upload widget to the backend API, and build out rule authoring / results visualization flows.
+- **Documentation:** Flesh out `docs/user_manual.md` with real instructions, examples, and screenshots.
+- **Testing:** Introduce automated tests (unit, integration) for both backend and frontend modules.

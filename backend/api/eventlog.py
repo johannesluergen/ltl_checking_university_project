@@ -39,3 +39,4 @@ async def upload_eventlog(file: UploadFile = File(...)):
         "stored_path": str(stored_path),
         "message": "Upload successful."
     }
+

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.app.api.health import router as health_router
-from backend.app.api.eventlog import router as eventlog_router
+from backend.api.health import router as health_router
+from backend.api.eventlog import router as eventlog_router
 
 
 app = FastAPI(title="LTL Backend")
@@ -23,7 +23,8 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(eventlog_router)
 
-# Optional root
+
 @app.get("/")
 def root():
     return {"service": "ltl-backend"}
+
