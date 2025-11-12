@@ -5,7 +5,7 @@ A prototype platform for evaluating Linear Temporal Logic (LTL) rules on process
 - **FastAPI** backend that accepts `.xes` event log uploads and exposes health-check endpoints.
 - **Vue 3 + Vite** frontend scaffold that provides a placeholder UI for uploading logs and navigating future features.
 
-The project is under active development—several components are still stubs or placeholders.
+The project is under active development, hence several components are still stubs or placeholders.
 
 ---
 
@@ -13,45 +13,51 @@ The project is under active development—several components are still stubs or 
 
 ```
 ltl/
+├── .gitattributes               # Force LF for Husky scripts (cross-platform safety)
+├── .gitignore                   # Git ignore rules
+├── .flake8                      # Backend linting rules
+├── pyproject.toml               # Black + isort config for backend
+├── README.md                    # This document
+├── docs/
+│   └── user_manual.md           # Draft user documentation
 ├── backend/
 │   ├── api/
-│   │   ├── eventlog.py        # Event log upload endpoint
-│   │   └── health.py          # API health-check endpoint
-│   ├── __init__.py            # Marks backend as a Python package
+│   │   └── eventlog.py          # Event log upload, mapping, and preview endpoints
 │   ├── services/
-│   │   └── __init__.py        # Placeholder for future business logic
-│   ├── main.py                # FastAPI entry point
-│   └── requirements.txt       # Backend Python dependencies
-├── docs/
-│   └── user_manual.md         # Draft user documentation
+│   │   └── __init__.py          # Placeholder for future LTL evaluation logic
+│   ├── __init__.py              # Marks backend as a Python package
+│   ├── main.py                  # FastAPI entry point
+│   └── requirements.txt         # Backend Python dependencies
 ├── frontend/
-│   ├── .prettierrc.json       # Frontend formatting rules
-│   ├── eslint.config.js       # ESLint flat configuration
-│   ├── index.html             # Vite dev entrypoint
-│   ├── package-lock.json
+│   ├── .prettierrc.json         # Frontend formatting rules
+│   ├── eslint.config.js         # ESLint flat configuration
+│   ├── index.html               # Vite dev entrypoint
 │   ├── package.json
+│   ├── package-lock.json
 │   ├── public/
 │   │   └── index.html
 │   ├── src/
 │   │   ├── App.vue
-│   │   ├── components/
-│   │   │  ├── AppGuide.vue
-│   │   │  ├── AppHeader.vue
-│   │   │  ├── AppSidebar.vue
-│   │   │  ├── SwitchButton.vue
-│   │   │  └── UploadWindow.vue
 │   │   ├── main.js
 │   │   ├── router/
 │   │   │   └── index.js
+│   │   ├── components/
+│   │   │   ├── AppGuide.vue
+│   │   │   ├── AppHeader.vue
+│   │   │   ├── AppSidebar.vue
+│   │   │   ├── SwitchButton.vue
+│   │   │   └── UploadWindow.vue
 │   │   └── views/
 │   │       ├── MainView.vue
+│   │       ├── MapColumnsView.vue
+│   │       ├── VisualizeView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
-├── uploads/                   # Runtime storage for uploaded event logs
-├── .flake8
-├── pyproject.toml
-├── .gitignore                 # Git ignore rules
-└── README.md                  # This document
+├── uploads/                     # Runtime storage for uploaded and mapped event logs
+├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
+│   ├── pre-commit
+│   └── commit-msg
+└── venv/                        # Virtual environment (ignored)
 ```
 
 ---
@@ -83,26 +89,7 @@ The API will be available at **http://127.0.0.1:8000**.
 
 ### Linting
 
-Run from the project root after installing `backend/requirements.txt`:
-
-```bash
-isort backend/
-flake8 backend/
-black backend/
-```
-Windows notes:
-
-- If `black`/`isort` aren’t on PATH, use module form:
-  ```bash
-  python -m black backend
-  python -m isort backend
-  ```
-
-### Available Endpoints
-
-- `GET /api/health` – Simple health probe returning `{"status": "ok"}`.
-- `POST /api/eventlog/upload` – Accepts `.xes` files, stores them under `uploads/`, and responds with storage metadata. Unsupported extensions result in HTTP 400.
-- `GET /` – Returns a minimal identifier payload `{"service": "ltl-backend"}`.
+This project uses Husky to automatically run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
 
 ---
 
@@ -144,12 +131,8 @@ All HTTP clients should reference this variable when implemented.
 
 ### Linting
 
-Run from `frontend/`:
+Linting and formatting also run automatically via Husky pre-commit hooks.
 
-```bash
-npm run lint
-npm run format
-```
 ---
 
 ## Development Notes & Next Steps
