@@ -11,48 +11,58 @@ The project is under active development—several components are still stubs or 
 
 ## Project Structure
 
+.gitattributes
+.husky/
+  pre-commit
+  commit-msg
 ```
 ltl/
+├── .gitattributes               # Force LF for Husky scripts (cross-platform safety)
+├── .gitignore                   # Git ignore rules
+├── .flake8                      # Backend linting rules
+├── pyproject.toml               # Black + isort config for backend
+├── README.md                    # This document
+├── package-lock.json            # Node dependency lockfile (root-level)
+├── docs/
+│   └── user_manual.md           # Draft user documentation
 ├── backend/
 │   ├── api/
-│   │   └── heventlog.py        # Event log upload endpoint
-│   ├── __init__.py            # Marks backend as a Python package
+│   │   └── eventlog.py          # Event log upload, mapping, and preview endpoints
 │   ├── services/
-│   │   └── __init__.py        # Placeholder for future business logic
-│   ├── main.py                # FastAPI entry point
-│   └── requirements.txt       # Backend Python dependencies
-├── docs/
-│   └── user_manual.md         # Draft user documentation
+│   │   └── __init__.py          # Placeholder for future LTL evaluation logic
+│   ├── __init__.py              # Marks backend as a Python package
+│   ├── main.py                  # FastAPI entry point
+│   └── requirements.txt         # Backend Python dependencies
 ├── frontend/
-│   ├── .prettierrc.json       # Frontend formatting rules
-│   ├── eslint.config.js       # ESLint flat configuration
-│   ├── index.html             # Vite dev entrypoint
-│   ├── package-lock.json
+│   ├── .prettierrc.json         # Frontend formatting rules
+│   ├── eslint.config.js         # ESLint flat configuration
+│   ├── index.html               # Vite dev entrypoint
 │   ├── package.json
+│   ├── package-lock.json
 │   ├── public/
 │   │   └── index.html
 │   ├── src/
 │   │   ├── App.vue
-│   │   ├── components/
-│   │   │  ├── AppGuide.vue
-│   │   │  ├── AppHeader.vue
-│   │   │  ├── AppSidebar.vue
-│   │   │  ├── SwitchButton.vue
-│   │   │  └── UploadWindow.vue
 │   │   ├── main.js
 │   │   ├── router/
 │   │   │   └── index.js
+│   │   ├── components/
+│   │   │   ├── AppGuide.vue
+│   │   │   ├── AppHeader.vue
+│   │   │   ├── AppSidebar.vue
+│   │   │   ├── SwitchButton.vue
+│   │   │   └── UploadWindow.vue
 │   │   └── views/
 │   │       ├── MainView.vue
 │   │       ├── MapColumnsView.vue
 │   │       ├── VisualizeView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
-├── uploads/                   # Runtime storage for uploaded event logs
-├── .flake8
-├── pyproject.toml
-├── .gitignore                 # Git ignore rules
-└── README.md                  # This document
+├── uploads/                     # Runtime storage for uploaded and mapped event logs
+├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
+│   ├── pre-commit
+│   └── commit-msg
+└── venv/                        # Virtual environment (ignored)
 ```
 
 ---
@@ -84,13 +94,7 @@ The API will be available at **http://127.0.0.1:8000**.
 
 ### Linting
 
-Run from the project root after installing `backend/requirements.txt`:
-
-```bash
-isort backend/
-flake8 backend/
-black backend/
-```
+This project uses Husky to automatically run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
 Windows notes:
 
 - If `black`/`isort` aren’t on PATH, use module form:
@@ -145,12 +149,7 @@ All HTTP clients should reference this variable when implemented.
 
 ### Linting
 
-Run from `frontend/`:
-
-```bash
-npm run lint
-npm run format
-```
+Linting and formatting also run automatically via Husky pre-commit hooks.
 ---
 
 ## Development Notes & Next Steps
