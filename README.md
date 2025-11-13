@@ -2,8 +2,8 @@
 
 A prototype platform for evaluating Linear Temporal Logic (LTL) rules on process-mining event logs. The stack currently consists of:
 
-- **FastAPI** backend that accepts `.xes` event log uploads and exposes health-check endpoints.
-- **Vue 3 + Vite** frontend scaffold that provides a placeholder UI for uploading logs and navigating future features.
+- **FastAPI** backend that accepts `.xes` and `.csv` event log uploads and exposes several endpoints.
+- **Vue 3 + Vite** frontend scaffold that provides a placeholder UI for uploading logs and navigating a set of (future) features.
 
 The project is under active development, hence several components are still stubs or placeholders.
 
@@ -57,11 +57,21 @@ ltl/
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
 │   ├── pre-commit
 │   └── commit-msg
-└── venv/                        # Virtual environment (ignored)
+└── .venv/                        # Virtual environment (ignored)
 ```
 
 ---
 
+## System Requirements
+
+Any user or developer of this project needs to have [**Python**](https://www.python.org/downloads/)
+and [**Node.js**](https://nodejs.org/en/download) installed on his system.
+
+In addition, developers might need to run `npx husky install` anywhere inside the git repo in order
+to update `git config core.hooksPath`, which must not be empty and instead point to `.husky/_`, so that
+certain pre-commit tasks can run which ensure code quality attributes (for more details go to [***linting***](#linting)).
+
+All of the following assumes the current working directory is `ltl` (the project's root directory).
 ## Backend (FastAPI)
 
 ### Environment Setup
@@ -73,6 +83,8 @@ ltl/
    .venv\Scripts\activate
    # macOS / Linux
    source .venv/bin/activate
+   # git bash (UNIX style console) on Windows
+   source .venv/Scripts/activate
    ```
 2. Install dependencies:
    ```bash
@@ -82,14 +94,17 @@ ltl/
 ### Running the Server
 
 ```bash
-uvicorn backend.main:app --reload
+python -m uvicorn backend.main:app
+#or for developers so no manual restart of server necessary when files change
+python -m uvicorn backend.main:app --reload
 ```
 
 The API will be available at **http://127.0.0.1:8000**.
 
 ### Linting
 
-This project uses Husky to automatically run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
+This project employs automatic linting and formatting via Husky pre-commit hooks to run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. 
+Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
 
 ---
 
@@ -129,9 +144,6 @@ VITE_API_BASE_URL=http://127.0.0.1:8000/api
 
 All HTTP clients should reference this variable when implemented.
 
-### Linting
-
-Linting and formatting also run automatically via Husky pre-commit hooks.
 
 ---
 
