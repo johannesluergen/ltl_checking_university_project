@@ -1,25 +1,71 @@
 #!/bin/sh
-# Run pre-commit checks
+# Husky pre-commit hook
+# Runs backend and frontend formatters/lints
+# Fails the commit if files were reformatted, with descriptive messages
+# Also fails immediately if a tool crashes
 
 echo "🔍 Running pre-commit lint and format checks..."
 
-# Run backend linters from requirements.txt virtual environment
+# ================= Backend =================
 if [ -d "backend" ]; then
   echo "➡ Checking backend code..."
-  # Use current python (prefer venv if active) and install tools from requirements
+
+  # Use current Python interpreter (venv if active)
   PY="python"
+
+  # Ensure required Python packages are installed
   "$PY" -m pip install -r backend/requirements.txt > /dev/null 2>&1
-  "$PY" -m black backend/ || exit 1
-  "$PY" -m isort backend/ || exit 1
+
+  # 1️ Black (auto-format)
+  "$PY" -m black backend/
+  BLACK_EXIT=$?
+  if [ $BLACK_EXIT -ne 0 ]; then
+    echo "❌ Black encountered an error while formatting backend files."
+    exit 1
+  fi
+  if [ -n "$(git diff --name-only backend/)" ]; then
+    echo "❌ Backend files were reformatted by Black. Please 'git add' and commit again."
+    exit 1
+  fi
+
+  # 2️ isort (auto-sort imports)
+  "$PY" -m isort backend/
+  ISORT_EXIT=$?
+  if [ $ISORT_EXIT -ne 0 ]; then
+    echo "❌ isort encountered an error while sorting backend imports."
+    exit 1
+  fi
+  if [ -n "$(git diff --name-only backend/)" ]; then
+    echo "❌ Backend imports were reformatted by isort. Please 'git add' and commit again."
+    exit 1
+  fi
+
+  # 3️ flake8 (lint)
   "$PY" -m flake8 backend/ || exit 1
 fi
 
-# Run frontend linters
+# ================= Frontend =================
 echo "➡ Checking frontend code..."
+
 if command -v node >/dev/null 2>&1; then
-  node frontend/node_modules/eslint/bin/eslint.js --config frontend/eslint.config.js "frontend/src/**/*.{vue,js}" --fix || exit 1
-  node frontend/node_modules/prettier/bin/prettier.cjs --write "frontend/src" || exit 1
+  # eslint (auto-fix)
+  node frontend/node_modules/eslint/bin/eslint.js \
+    --config frontend/eslint.config.js "frontend/src/**/*.{vue,js}" --fix || exit 1
+
+  # prettier (auto-format)
+  node frontend/node_modules/prettier/bin/prettier.cjs --write "frontend/src"
+  PRETTIER_EXIT=$?
+  if [ $PRETTIER_EXIT -ne 0 ]; then
+    echo "❌ Prettier encountered an error while formatting frontend files."
+    exit 1
+  fi
+  if [ -n "$(git diff --name-only frontend/src)" ]; then
+    echo "❌ Frontend files were reformatted by Prettier. Please 'git add' and commit again."
+    exit 1
+  fi
 else
-  echo "Node.js not found in PATH. Please ensure Node is installed and available."
+  echo "❌ Node.js not found in PATH. Please ensure Node is installed and available."
   exit 1
 fi
+
+echo "✅ All pre-commit checks passed!"
