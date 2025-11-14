@@ -4,3 +4,5 @@ python-multipart
 flake8
 black
 isort
+pandas
+pm4py
