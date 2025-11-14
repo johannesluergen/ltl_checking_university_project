@@ -106,7 +106,7 @@ async def upload_eventlog(file: UploadFile = File(...)):
 
         # before returning, we update and read into our global DataFrame object
         globalstate.current_log = pm4py.read_xes(
-            temp_path, variant="iterparse20", parameters={"show_progress": False}
+            str(temp_path), variant="iterparse20", parameters={"show_progress": False}
         )
 
         return {
