@@ -350,4 +350,4 @@ def get_plain_log():
             status_code=400, detail="There is no internal event log, need upload first"
         )
 
-    return globalstate.current_log.to_json(date_format="iso")
+    return globalstate.current_log.to_json(date_format="iso", orient="records")

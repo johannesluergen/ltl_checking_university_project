@@ -93,5 +93,5 @@ def evaluate():
     return (
         globalstate.filtered_log[[globalstate.log_column_mapping["case_id"], "Satisfied?"]]
         .drop_duplicates()
-        .to_json()
+        .to_json(orient="records")
     )
