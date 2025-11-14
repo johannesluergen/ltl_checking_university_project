@@ -7,28 +7,28 @@
       <label>Case ID</label>
       <select v-model="caseId">
         <option disabled value="">Select…</option>
-        <option v-for="c in columns" :key="`case-${c}`" :value="c">{{ c }}</option>
+        <option v-for="c in props.columns" :key="`case-${c}`" :value="c">{{ c }}</option>
       </select>
     </div>
     <div class="row">
       <label>Activity</label>
       <select v-model="activity">
         <option disabled value="">Select…</option>
-        <option v-for="c in columns" :key="`act-${c}`" :value="c">{{ c }}</option>
+        <option v-for="c in props.columns" :key="`act-${c}`" :value="c">{{ c }}</option>
       </select>
     </div>
     <div class="row">
       <label>Timestamp</label>
       <select v-model="timestamp">
         <option disabled value="">Select…</option>
-        <option v-for="c in columns" :key="`time-${c}`" :value="c">{{ c }}</option>
+        <option v-for="c in props.columns" :key="`time-${c}`" :value="c">{{ c }}</option>
       </select>
     </div>
     <div class="row">
       <label>Resource</label>
       <select v-model="resource">
         <option disabled value="">Select…</option>
-        <option v-for="c in columns" :key="`res-${c}`" :value="c">{{ c }}</option>
+        <option v-for="c in props.columns" :key="`res-${c}`" :value="c">{{ c }}</option>
       </select>
     </div>
 
@@ -40,15 +40,16 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { defineProps, ref } from 'vue'
 
-const route = useRoute()
-const router = useRouter()
+const props = defineProps({
+  file: String,
+  fileType: String,
+  columns: Array,
+})
 
-const columns = ref([])
-const file = ref('')
-const fileType = ref('')
+const emit = defineEmits(['mapped'])
+
 const error = ref('')
 const submitting = ref(false)
 
@@ -57,29 +58,9 @@ const activity = ref('')
 const timestamp = ref('')
 const resource = ref('')
 
-onMounted(() => {
-  const qsFile = route.query.file
-  const qsType = route.query.type
-  if (qsFile && qsType) {
-    file.value = String(qsFile)
-    fileType.value = String(qsType)
-  }
-  try {
-    const stored = sessionStorage.getItem('uploadColumns')
-    if (stored) {
-      const arr = JSON.parse(stored)
-      if (Array.isArray(arr)) {
-        columns.value = arr
-      }
-    }
-  } catch (err) {
-    console.error('Failed to read stored columns', err)
-  }
-})
-
 async function apply() {
   error.value = ''
-  if (!file.value || !fileType.value) {
+  if (!props.file || !props.fileType) {
     error.value = 'Missing file info from upload.'
     return
   }
@@ -90,8 +71,8 @@ async function apply() {
 
   const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
   const payload = {
-    file: file.value,
-    file_type: fileType.value,
+    file: props.file,
+    file_type: props.fileType,
     mapping: {
       case_id: caseId.value,
       activity: activity.value,
@@ -107,17 +88,24 @@ async function apply() {
       body: JSON.stringify(payload),
     })
     const data = await resp.json().catch(() => null)
+    console.log(data)
     if (!resp.ok) {
       error.value = data?.detail || data?.message || 'Failed to apply mapping.'
       submitting.value = false
       return
     }
+    const returnedFile = data?.stored_file
+    emit('mapped', {
+      mapping: {
+        caseId: caseId.value,
+        activity: activity.value,
+        timestamp: timestamp.value,
+        resource: resource.value,
+      },
+      file: returnedFile,
+    })
+
     sessionStorage.removeItem('uploadColumns')
-    if (data?.stored_file) {
-      router.push({ path: '/visualize', query: { file: data.stored_file } })
-    } else {
-      router.push('/app')
-    }
   } catch (e) {
     console.error('Mapping request failed:', e)
     error.value = 'Network error while applying mapping.'
@@ -157,17 +145,35 @@ label {
 select {
   flex: 1;
   padding: 8px 10px;
+  border-radius: 8px;
 }
 .actions {
   margin-top: 20px;
 }
 .primary {
+  display: inline-block;
   padding: 10px 18px;
-  background: #16b864;
+  background: linear-gradient(135deg, #22d37a, #16b864);
   color: #0f172a;
+  font-weight: 600;
   border: none;
   border-radius: 8px;
   cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  letter-spacing: 0.3px;
+}
+
+.primary:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
+}
+
+.primary:active {
+  transform: translateY(0);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
 }
 .primary:disabled {
   opacity: 0.6;
