@@ -12,7 +12,7 @@
     <input type="file" ref="fileInput" accept=".xes,.csv" @change="handleFileSelect" hidden />
   </div>
 
-  <p v-if="error" class="error">{{ error }}</p>
+  <div v-if="error" class="error">{{ error }}</div>
 </template>
 
 <script setup>
@@ -30,6 +30,10 @@ function validateFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (!allowedExtensions.includes(ext)) {
     error.value = `Wrong type: .${ext}`
+    error.classList.add("shake");
+    setTimeout(function() {
+      error.classList.remove("shake");
+    }, 500);
     return false
   }
   return true
@@ -117,8 +121,41 @@ async function processFile(file) {
   background: #eef5ff;
 }
 .error {
-  color: red;
-  margin-top: 15px;
+  color: white;
+  background-color: #dd3434;
+  border: 0px;
+  text-align: center;
+  border: 2px solid black;
+  border-radius: 5px;
+
+  margin-top: 2.5%;
+  margin-left: auto;
+  margin-right: auto;
+  
+  padding-top: 5px;
+  padding-bottom: 5px;
+
+  max-width: 30%;
+}
+.shake{
+  animation: shake 0.5s ease-in-out;
+}
+@keyframes shake{
+  0%{
+    transform: translateX(0);
+  }
+  25%{
+    transform: translateX(5px);
+  }
+  50%{
+    transform: translateX(-5px);
+  }
+  75%{
+    transform: translateX(5px);
+  }
+  100%{
+    transform: translateX(0);
+  }
 }
 
 .success {
@@ -130,4 +167,5 @@ body {
   margin: 0;
   background-color: white;
 }
+
 </style>
