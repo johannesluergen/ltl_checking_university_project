@@ -7,8 +7,12 @@ from io import StringIO
 from pathlib import Path
 from typing import Dict, List, Set
 
+import pandas as pd
+import pm4py
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
+
+import backend.services.globalstate as globalstate
 
 router = APIRouter(prefix="/api/eventlog", tags=["eventlog"])
 
@@ -52,6 +56,9 @@ async def upload_eventlog(file: UploadFile = File(...)):
             temp_name = f"tmp_{timestamp}.csv"
             temp_path = UPLOAD_DIR / temp_name
             temp_path.write_bytes(contents)
+
+            # before returning, we update and read into our global DataFrame object
+            globalstate.current_log = pd.read_csv(temp_path)
 
             return {
                 "mapping_required": True,
@@ -97,6 +104,11 @@ async def upload_eventlog(file: UploadFile = File(...)):
             # if parsing fails, still return temp file with empty columns for manual mapping
             pass
 
+        # before returning, we update and read into our global DataFrame object
+        globalstate.current_log = pm4py.read_xes(
+            str(temp_path), variant="iterparse20", parameters={"show_progress": False}
+        )
+
         return {
             "mapping_required": True,
             "file_type": "xes",
@@ -128,6 +140,11 @@ async def apply_mapping(req: MappingRequest):
             status_code=400,
             detail=f"Mapping missing required keys: {', '.join(missing)}",
         )
+
+    # after validating keys, we also update the globally saved log_column_mapping
+    helper_dict = {k.strip().lower(): v for k, v in req.mapping.items()}
+    for rlf in REQUIRED_LOGICAL_FIELDS:
+        globalstate.log_column_mapping[rlf] = helper_dict[rlf]
 
     src_path = Path(req.file)
     if not src_path.is_absolute():
@@ -319,3 +336,18 @@ async def preview_eventlog(file: str):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to build preview: {str(e)}")
+
+
+@router.get("/plain_event_log")
+def get_plain_log():
+    """
+    this route is for testing mainly. It does nothing special and may be ignored by
+    the frontend. It simply returns the plain JSON file of the currently uploaded event
+    log as it is stored in pandas DataFrame, with timestamps normalized to iso format
+    """
+    if len(globalstate.current_log) == 0:
+        raise HTTPException(
+            status_code=400, detail="There is no internal event log, need upload first"
+        )
+
+    return globalstate.current_log.to_json(date_format="iso", orient="records")

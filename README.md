@@ -53,6 +53,8 @@ ltl/
 │   │       ├── VisualizeView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
+├── testing/
+│   └──testing_files             # some event log files for testing
 ├── uploads/                     # Runtime storage for uploaded and mapped event logs
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
 │   ├── pre-commit
