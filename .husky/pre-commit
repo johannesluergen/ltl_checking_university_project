@@ -22,10 +22,9 @@ if [ -d "backend" ]; then
 
   SYNTAX_OK=1
 
-  # Loop over all .py files and test compilation
+  # Loop over all .py files in the current shell
   for file in $(find backend -name "*.py"); do
-    "$PY" -m py_compile "$file" 2> /tmp/py_compile_err.txt
-    if [ $? -ne 0 ]; then
+    if ! "$PY" -m py_compile "$file" 2> /tmp/py_compile_err.txt; then
       echo "❌ Syntax error in: $file"
       cat /tmp/py_compile_err.txt
       SYNTAX_OK=0
