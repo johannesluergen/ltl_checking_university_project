@@ -16,7 +16,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { defineProps, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const allowedExtensions = ['xes', 'csv']
@@ -25,6 +25,12 @@ const isOver = ref(false)
 const error = ref('')
 const fileInput = ref(null)
 const router = useRouter()
+
+const props = defineProps({
+  navigateAfterUpload: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['uploaded'])
 
 function validateFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
@@ -78,7 +84,18 @@ async function processFile(file) {
       } else {
         sessionStorage.removeItem('uploadColumns')
       }
-      router.push({ path: '/map', query: { file: data.temp_file, type: data.file_type } })
+      if (props.navigateAfterUpload) {
+        router.push({
+          path: '/app',
+          query: { file: data.temp_file || data.stored_file, type: data.file_type },
+        })
+      } else {
+        emit('uploaded', {
+          temp_file: data.temp_file || data.stored_file,
+          file_type: data.file_type,
+          columns: data.columns || [],
+        })
+      }
     } else {
       error.value = 'Unexpected server response.'
     }
