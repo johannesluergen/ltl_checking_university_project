@@ -29,8 +29,10 @@
     </div>
 
     <nav class="menu-items">
-      <!-- Menu items -->
+      <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
     </nav>
+
+    <Guide v-model:guideVisible="guideVisible" />
   </aside>
 </template>
 
@@ -39,7 +41,9 @@ import { ref } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import UploadWindow from '@/components/UploadWindow.vue'
+import Guide from '@/components/AppGuide.vue'
 
+const guideVisible = ref(false)
 const is_expanded = ref(false)
 const uploadVisible = ref(false)
 
@@ -82,6 +86,7 @@ aside.is_expanded {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  text-decoration: underline;
 }
 
 .menu-toggle-wrap {
@@ -143,5 +148,39 @@ aside.is_expanded {
 .open-upload:active {
   transform: translateY(0);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18);
+}
+
+.menu-items {
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+  list-style: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.menu-list {
+  list-style: none;
+  padding-left: 50px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+aside.is_expanded .menu-items,
+aside.is_expanded .menu-list {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.menu-link {
+  font-size: 1.2rem;
+  color: #333;
+  text-decoration: none;
+}
+
+.menu-link:hover {
+  text-decoration: underline;
 }
 </style>
