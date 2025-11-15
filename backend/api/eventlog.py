@@ -75,6 +75,13 @@ async def upload_eventlog(file: UploadFile = File(...)):
 
             # before returning, we update and read into our global DataFrame object
             globalstate.current_log = pd.read_csv(temp_path)
+            # clean up current_log and drop rows with null entries to avoid
+            # later problems with filtering
+            globalstate.current_log.dropna(inplace=True)
+            # also, since at this point we have a new event log uploaded, we should reset the
+            # log_column_mapping so that no other code can accidentally work with an outdated
+            # mapping
+            globalstate.log_column_mapping = {}
 
             return {
                 "mapping_required": True,

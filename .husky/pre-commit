@@ -15,6 +15,28 @@ if [ -d "backend" ]; then
 
   # Ensure required Python packages are installed
   "$PY" -m pip install -r backend/requirements.txt > /dev/null 2>&1
+  
+  
+  # 0 Check Python files for syntax errors with py_compile
+  echo "➡ Checking Python syntax (py_compile)..."
+
+  SYNTAX_OK=1
+
+  # Loop over all .py files and test compilation
+  for file in $(find backend -name "*.py"); do
+    "$PY" -m py_compile "$file" 2> /tmp/py_compile_err.txt
+    if [ $? -ne 0 ]; then
+      echo "❌ Syntax error in: $file"
+      cat /tmp/py_compile_err.txt
+      SYNTAX_OK=0
+      break
+    fi
+  done
+
+  if [ $SYNTAX_OK -ne 1 ]; then
+    exit 1
+  fi
+
 
   # 1️ Black (auto-format)
   "$PY" -m black backend/
