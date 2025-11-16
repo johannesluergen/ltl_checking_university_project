@@ -3,11 +3,11 @@
     <div class="sidebar-header">
       <h2 v-if="is_expanded">Menu</h2>
       <div class="menu-toggle-wrap">
-        <button class="menu-toggle" @click="ToggleMenu">
+        <Button class="menu-toggle" @click="ToggleMenu">
           <span class="material-icons" :class="{ rotated: is_expanded }">
             keyboard_double_arrow_right
           </span>
-        </button>
+        </Button>
       </div>
     </div>
 
@@ -59,7 +59,7 @@ function handleUploaded(payload) {
 }
 </script>
 
-<style>
+<style scoped>
 aside {
   display: flex;
   flex-direction: column;
@@ -86,7 +86,6 @@ aside.is_expanded {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  text-decoration: underline;
 }
 
 .menu-toggle-wrap {
@@ -120,18 +119,18 @@ aside.is_expanded {
 .Change-Event-Log-Button {
   position: fixed;
   bottom: 20px;
-  left: 50px;
+  left: 22px;
 }
 
 .open-upload {
   display: inline-block;
-  padding: 26px 70px;
+  padding: 14px 40px;
   background: linear-gradient(135deg, #22d37a, #16b864);
   color: #0f172a;
-  font-size: 24px;
+  font-size: 16px;
   font-weight: 600;
   border: none;
-  border-radius: 18px;
+  border-radius: 8px;
   cursor: pointer;
   transition:
     transform 0.2s ease,
