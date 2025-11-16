@@ -4,16 +4,20 @@ event log (which can later be extended for PM4PY rule composition) and expose
 an API endpoint that returns the filtered log.
 """
 
+from typing import Dict
+
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pandas import DataFrame
 
 import backend.services.globalstate as globalstate
 
+REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")
+
 router = APIRouter(prefix="/api/evaluate", tags=["evaluate"])
 
 
-def _helper_evaluate() -> DataFrame:
+def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str]) -> DataFrame:
     """
     We build in this intermediate helper function so that later
     we only need to modify what this function does, and not modify
@@ -23,12 +27,27 @@ def _helper_evaluate() -> DataFrame:
     return stupidFiltering(
         # be on the safe side here and always give deep copy of current_log as
         # function parameter to avoid Python call-by-reference issues
-        globalstate.current_log.copy(),
-        activity_key=globalstate.log_column_mapping["activity"],
-        timestamp_key=globalstate.log_column_mapping["timestamp"],
-        case_id_key=globalstate.log_column_mapping["case_id"],
-        resource_key=globalstate.log_column_mapping["resource"],
+        log.copy(),
+        activity_key=mapping_cols["activity"],
+        timestamp_key=mapping_cols["timestamp"],
+        case_id_key=mapping_cols["case_id"],
+        resource_key=mapping_cols["resource"],
     )
+
+
+def _case_ids_to_numeric(series: pd.Series) -> pd.Series:
+    values = series.astype(str)
+    numeric = pd.to_numeric(values, errors="coerce")
+    missing = numeric.isna()
+    if missing.any():
+        extracted = values.str.extract(r"(\d+)")[0]
+        alt_numeric = pd.to_numeric(extracted, errors="coerce")
+        numeric = numeric.fillna(alt_numeric)
+        missing = numeric.isna()
+    if missing.any():
+        fallback = pd.Series(pd.factorize(values)[0], index=series.index).astype(float)
+        numeric = numeric.fillna(fallback)
+    return numeric
 
 
 def stupidFiltering(
@@ -38,13 +57,9 @@ def stupidFiltering(
     case_id_key: str = "case:concept:name",
     resource_key: str = "org:resource",
 ) -> DataFrame:
-    """
-    this function has a similar header to how many PM4Py functions look.
-    We can use our global log_column_mapping to call these kinds of functions
-    with the right parameters
-    """
-    # this filters so that only cases with
-    return log[log[case_id_key] % 2 == 0]
+    """Toy filter: even-numbered cases satisfy the rule."""
+    case_numeric = _case_ids_to_numeric(log[case_id_key])
+    return log[case_numeric % 2 == 0]
 
 
 def _calculate_diff_of_two_dataframes(df1: DataFrame, df2: DataFrame) -> DataFrame:
@@ -53,6 +68,25 @@ def _calculate_diff_of_two_dataframes(df1: DataFrame, df2: DataFrame) -> DataFra
         .query('_merge == "left_only"')
         .drop(columns="_merge")
     )
+
+
+def _resolve_mapping_columns() -> Dict[str, str]:
+    missing = [k for k in REQUIRED_MAPPING_KEYS if k not in globalstate.log_column_mapping]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Missing mapping entries for: {', '.join(sorted(missing))}",
+        )
+    return {k: globalstate.log_column_mapping[k] for k in REQUIRED_MAPPING_KEYS}
+
+
+def _ensure_columns_exist(df: DataFrame, cols: Dict[str, str]):
+    missing = [name for name in cols.values() if name not in df.columns]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Mapped columns not found in uploaded log: {', '.join(sorted(set(missing)))}",
+        )
 
 
 @router.get("/")
@@ -72,14 +106,18 @@ def evaluate():
             status_code=400, detail="There is no internal column mapping, please provide first"
         )
 
-    # clean up current_log and drop rows with null entries before applying filtering
-    globalstate.current_log.dropna(inplace=True)
+    mapping_cols = _resolve_mapping_columns()
+    # clean up current_log but only drop rows missing case identifier
+    clean_log = globalstate.current_log.copy()
+    case_col = mapping_cols["case_id"]
+    clean_log = clean_log.dropna(subset=[case_col])
+    _ensure_columns_exist(clean_log, mapping_cols)
 
     # calculate SAT subset of log with filtering
-    sat_log = _helper_evaluate()
+    sat_log = _helper_evaluate(clean_log, mapping_cols)
 
     # calculate NSAT subset of log as difference
-    nsat_log = _calculate_diff_of_two_dataframes(globalstate.current_log, sat_log)
+    nsat_log = _calculate_diff_of_two_dataframes(clean_log, sat_log)
 
     # append row Satisfied? for both sets
     sat_log["Satisfied?"] = "SAT"
@@ -91,7 +129,7 @@ def evaluate():
     # the user for now is only interested in a view of filtered_log
     # consisting of [case_id,Satisfied?]
     return (
-        globalstate.filtered_log[[globalstate.log_column_mapping["case_id"], "Satisfied?"]]
+        globalstate.filtered_log[[mapping_cols["case_id"], "Satisfied?"]]
         .drop_duplicates()
-        .to_json(orient="records")
+        .to_dict(orient="records")
     )

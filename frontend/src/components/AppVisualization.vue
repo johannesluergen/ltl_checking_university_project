@@ -1,29 +1,57 @@
 <template>
   <div class="visualize">
-    <h2>Upload completed successfully</h2>
-    <p class="sub">Preview of process traces (first 50 cases)</p>
+    <h2>Evaluation results</h2>
+    <p class="sub">Default rule: even cases satisfy the rule (green), odd cases do not (red).</p>
     <p v-if="props.error" class="error">{{ props.error }}</p>
-    <div v-if="props.cases.length" class="cases">
-      <div v-for="c in props.cases" :key="c.case_id" class="case-card">
-        <div class="case-header">Case ID: {{ c.case_id }}</div>
-        <div class="activities">
-          <span v-for="(a, idx) in c.activities" :key="idx" class="activity">{{ a }}</span>
-        </div>
+    <div v-else-if="props.loading" class="empty">Please wait, traces will appear shortly.</div>
+    <div v-else-if="props.cases.length" class="cases">
+      <div v-for="entry in props.cases" :key="entryKey(entry)" class="case-card">
+        <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+        <div class="status" :class="statusClass(entry)">{{ statusLabel(entry) }}</div>
       </div>
     </div>
-    <div v-else-if="!error" class="empty">No cases to display.</div>
+    <div v-else class="empty">No cases satisfy the current rule yet.</div>
   </div>
 </template>
 
 <script setup>
-import { defineProps } from 'vue'
+import { defineProps, computed } from 'vue'
 
 const props = defineProps({
   file: String,
   mapping: Object,
   cases: Array,
   error: String,
+  loading: Boolean,
 })
+
+const caseKey = computed(() => props.mapping?.caseId || 'case_id')
+
+function resolveCaseId(entry) {
+  return (
+    entry[caseKey.value] ??
+    entry.case_id ??
+    entry['case:concept:name'] ??
+    entry['concept:name'] ??
+    'Unknown'
+  )
+}
+
+function statusValue(entry) {
+  return entry['Satisfied?'] || entry.satisfied || entry.status || ''
+}
+
+function statusClass(entry) {
+  return statusValue(entry) === 'SAT' ? 'sat' : 'nsat'
+}
+
+function statusLabel(entry) {
+  return statusValue(entry) === 'SAT' ? 'Green (SAT)' : 'Red (NSAT)'
+}
+
+function entryKey(entry) {
+  return `${resolveCaseId(entry)}-${statusValue(entry)}`
+}
 </script>
 
 <style scoped>
@@ -49,22 +77,25 @@ h2 {
   border-radius: 10px;
   padding: 12px;
   background: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 .case-header {
   font-weight: 600;
-  margin-bottom: 8px;
 }
-.activities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #fff;
 }
-.activity {
-  background: #eef2ff;
-  color: #1f2937;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 12px;
+.status.sat {
+  background: #16a34a;
+}
+.status.nsat {
+  background: #dc2626;
 }
 .error {
   color: #b91c1c;
