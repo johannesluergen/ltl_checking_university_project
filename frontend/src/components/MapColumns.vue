@@ -34,13 +34,14 @@
 
     <p v-if="error" class="error">{{ error }}</p>
     <div class="actions">
-      <button class="primary" :disabled="submitting" @click="apply">Apply Mapping</button>
+      <Button class="primary" label="Apply Mapping" :disabled="submitting" @click="apply" />
     </div>
   </div>
 </template>
 
 <script setup>
 import { defineProps, ref } from 'vue'
+import Button from 'primevue/button'
 
 const props = defineProps({
   file: String,
