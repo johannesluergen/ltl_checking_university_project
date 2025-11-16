@@ -16,6 +16,7 @@
     :mapping="mapping"
     :cases="cases"
     :error="error"
+    :loading="loading"
   />
 </template>
 
@@ -34,24 +35,50 @@ const mapping = ref({})
 const step = ref('map')
 const error = ref('')
 const cases = ref([])
+const loading = ref(false)
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
-async function loadPreview(targetFile = file.value) {
-  if (!targetFile) return
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function loadEvaluation() {
+  loading.value = true
   error.value = ''
   cases.value = []
-  try {
-    const resp = await fetch(`${API_BASE}/eventlog/preview?file=${encodeURIComponent(targetFile)}`)
-    const data = await resp.json().catch(() => null)
-    if (!resp.ok) {
-      error.value = data?.detail || data?.message || 'Failed to load preview.'
+  let lastError = null
+  const maxAttempts = 3
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const resp = await fetch(`${API_BASE}/evaluate/`)
+      const data = await resp.json().catch(() => null)
+      if (!resp.ok) {
+        error.value = data?.detail || data?.message || 'Failed to load evaluation results.'
+        loading.value = false
+        return
+      }
+      let payload = data
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload)
+        } catch (parseErr) {
+          console.warn('Failed to parse evaluation payload', parseErr)
+        }
+      }
+      cases.value = Array.isArray(payload) ? payload : []
+      loading.value = false
       return
+    } catch (e) {
+      lastError = e
+      console.error('Evaluate fetch attempt failed:', e)
+      if (attempt < maxAttempts) {
+        await delay(500 * attempt)
+      }
     }
-    cases.value = Array.isArray(data?.cases) ? data.cases : []
-  } catch (e) {
-    console.error('Preview fetch failed:', e)
-    error.value = 'Network error while fetching preview.'
+  }
+  error.value = 'Network error while fetching evaluation.'
+  loading.value = false
+  if (lastError) {
+    console.error('Evaluate fetch failed:', lastError)
   }
 }
 
@@ -78,15 +105,13 @@ onMounted(async () => {
     error.value = 'Missing file reference.'
     return
   }
-
-  await loadPreview(file.value)
 })
 
 async function handleMapped({ mapping: mappedMapping, file: mappedFile }) {
   step.value = 'visualize'
   mapping.value = mappedMapping
   file.value = mappedFile
-  await loadPreview(mappedFile)
+  await loadEvaluation()
 }
 
 function handleUploaded(payload) {
