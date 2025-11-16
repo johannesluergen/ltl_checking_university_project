@@ -4,7 +4,7 @@
   </div>
 </template>
 <script setup>
-// using <script setup> — no component options needed
+
 </script>
 <style scoped>
 .header {
