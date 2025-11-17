@@ -3,9 +3,7 @@
     <div class="header-title">LTL Checking</div>
   </div>
 </template>
-<script setup>
-
-</script>
+<script setup></script>
 <style scoped>
 .header {
   width: 100%;
