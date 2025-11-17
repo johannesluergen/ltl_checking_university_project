@@ -55,6 +55,7 @@ ltl/
 │   └── vite.config.js
 ├── testing/
 │   └──testing_files             # some event log files for testing
+│   └──integration_tests         # some integration tests of our API
 ├── uploads/                     # Runtime storage for uploaded and mapped event logs
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
 │   ├── pre-commit
@@ -69,11 +70,18 @@ ltl/
 Any user or developer of this project needs to have [**Python**](https://www.python.org/downloads/)
 and [**Node.js**](https://nodejs.org/en/download) installed on his system.
 
-In addition, developers might need to run `npx husky install` anywhere inside the git repo in order
-to update `git config core.hooksPath`, which must not be empty and instead point to `.husky/_`, so that
-certain pre-commit tasks can run which ensure code quality attributes (for more details go to [***linting***](#linting)).
+In addition, developers might need to run 
+```bash
+npx husky install
+```
+anywhere inside the git repo in order to update `git config core.hooksPath`, which must not be empty and
+instead point to `.husky/_`, so that certain pre-commit tasks can run which ensure code quality attributes
+(for more details go to [***linting***](#linting)).
 
 All of the following assumes the current working directory is `ltl` (the project's root directory).
+
+---
+
 ## Backend (FastAPI)
 
 ### Environment Setup
@@ -103,10 +111,25 @@ python -m uvicorn backend.main:app --reload
 
 The API will be available at **http://127.0.0.1:8000**.
 
+---
+
 ### Linting
 
-This project employs automatic linting and formatting via Husky pre-commit hooks to run backend (Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. 
+This project employs automatic linting and formatting via Husky pre-commit hooks to run backend (py_compile, Black, isort, Flake8) and frontend (ESLint, Prettier) checks before each commit. 
 Commit messages are validated to match `[type] message` with type one of: feat, fix, chore, docs, refactor, test.
+<br>**Important:** One should have the venv activated before committing, because the pre-commit check requires dependencies that are installed in the venv.
+
+---
+
+### Testing
+
+Inside activated venv, running
+```bash
+python -m pytest testing/integration_tests
+# or, for more detailed output:
+python -m pytest testing/integration_tests -v -s
+```
+will run currently available integration tests with FastAPI's TestClient, which simulates a running HTTP server (no need for uvicorn here).
 
 ---
 

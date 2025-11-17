@@ -22,7 +22,7 @@ def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str]) -> DataFrame:
     We build in this intermediate helper function so that later
     we only need to modify what this function does, and not modify
     how the actual evaluate route works. This function does something
-    (currently calls another function) and then returns the filtered_log
+    (currently calls another function) and then returns the SAT subset of current_log
     """
     return stupidFiltering(
         # be on the safe side here and always give deep copy of current_log as
@@ -92,7 +92,7 @@ def _ensure_columns_exist(df: DataFrame, cols: Dict[str, str]):
 @router.get("/")
 def evaluate():
     """
-    this route will return the JSON of a reduced view of the filtered event_log. The
+    this route will compute the filtered_log and return the JSON of a reduced view of it. The
     reduced view will only contain the column that identifies the case (mapping of case_id)
     and an additional column "Satisfied?", which for each case_id has entry "SAT"
     or "NSAT". The returned DataFrame only contains unique (case_id,SAT status) value pairs.
