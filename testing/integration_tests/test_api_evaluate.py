@@ -1,6 +1,5 @@
 import pathlib
 import pandas as pd
-import json
 
 import backend.services.globalstate as globalstate
 from fastapi.testclient import TestClient
@@ -49,11 +48,9 @@ def test_successful_call():
     # assert successful return
     assert response.status_code == 200
     
-    # response body has the correct format
-    # data should be a JSON-formatted string of a list of Python dicts, so we check
-    # by de-stringifying and looping through them
-    data = json.loads(data)
-    
+    # check: does response body have the correct format?
+    # data should be a JSON of a list of Python dicts, so we check
+    # individual dict entries by looping through the list
     for row in data:
         assert set(row.keys()) == {"caseNumber", "Satisfied?"}
     
