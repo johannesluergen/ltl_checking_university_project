@@ -3,9 +3,7 @@
     <div class="header-title">LTL Checking</div>
   </div>
 </template>
-<script setup>
-// using <script setup> — no component options needed
-</script>
+<script setup></script>
 <style scoped>
 .header {
   width: 100%;

@@ -8,21 +8,14 @@
       header="Upload Event-Log"
       :style="{ width: '30vw' }"
     >
-      <UploadWindow />
+      <UploadWindow :navigateAfterUpload="true" />
     </Dialog>
   </div>
 
   <div class="guide">
-    <Button class="open-guide" label="Open guide" @click="guideVisible = true" />
-    <Dialog
-      v-model:visible="guideVisible"
-      modal
-      header="Guide"
-      :style="{ width: '50vw', height: '70vh' }"
-    >
-      <Guide />
-    </Dialog>
+    <Button class="open-guide" label="User manual" @click="guideVisible = true" />
   </div>
+  <Guide v-model:guideVisible="guideVisible" />
 </template>
 
 <script setup>

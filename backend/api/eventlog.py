@@ -5,10 +5,14 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import Dict, List
 
+import pandas as pd
+import pm4py
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
+
+import backend.services.globalstate as globalstate
 
 router = APIRouter(prefix="/api/eventlog", tags=["eventlog"])
 
@@ -17,6 +21,22 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".xes", ".csv"}
 REQUIRED_LOGICAL_FIELDS = {"case_id", "activity", "timestamp", "resource"}
+
+
+def _normalize_xes_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Remove 'case:' prefixes when doing so does not create duplicates."""
+    if df is None or df.empty:
+        return df
+    rename_map: Dict[str, str] = {}
+    existing = set(df.columns)
+    for col in df.columns:
+        if not col.startswith("case:"):
+            continue
+        base = col.split("case:", 1)[1]
+        if base in existing:
+            continue
+        rename_map[col] = base
+    return df.rename(columns=rename_map) if rename_map else df
 
 
 @router.post("/upload")
@@ -53,6 +73,9 @@ async def upload_eventlog(file: UploadFile = File(...)):
             temp_path = UPLOAD_DIR / temp_name
             temp_path.write_bytes(contents)
 
+            # before returning, we update and read into our global DataFrame object
+            globalstate.current_log = pd.read_csv(temp_path)
+
             return {
                 "mapping_required": True,
                 "file_type": "csv",
@@ -60,48 +83,23 @@ async def upload_eventlog(file: UploadFile = File(...)):
                 "columns": [h for h in headers],
             }
 
-        # XES: parse first events/trace attrs to detect attribute keys
-        # Store raw file temporarily
+        # XES: store raw file temporarily then parse
         temp_name = f"tmp_{timestamp}.xes"
         temp_path = UPLOAD_DIR / temp_name
         temp_path.write_bytes(contents)
 
-        detected: Set[str] = set()
-        try:
-            # parse without full validation, collect keys quickly
-            root = ET.fromstring(contents)
-
-            # namespaced tags may appear; consider any tag ending with 'event' or 'trace'
-            def tag_name(elem):
-                return elem.tag.split("}")[-1].lower()
-
-            # collect trace-level attributes
-            traces = list(root.iter())
-            count_events = 0
-            for elem in traces:
-                tname = tag_name(elem)
-                if tname == "trace":
-                    for child in list(elem):
-                        key = child.attrib.get("key")
-                        if key:
-                            detected.add(key)
-                if tname == "event":
-                    for child in list(elem):
-                        key = child.attrib.get("key")
-                        if key:
-                            detected.add(key)
-                    count_events += 1
-                    if count_events >= 100:
-                        break
-        except Exception:
-            # if parsing fails, still return temp file with empty columns for manual mapping
-            pass
+        # before returning, read XES and standardize column names
+        xes_log = pm4py.read_xes(
+            str(temp_path), variant="iterparse20", parameters={"show_progress": False}
+        )
+        globalstate.current_log = _normalize_xes_columns(pm4py.convert_to_dataframe(xes_log))
+        detected_columns = sorted(list(globalstate.current_log.columns))
 
         return {
             "mapping_required": True,
             "file_type": "xes",
             "temp_file": str(temp_path),
-            "columns": sorted(list(detected)) if detected else [],
+            "columns": detected_columns,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"File upload failed: {str(e)}")
@@ -128,6 +126,11 @@ async def apply_mapping(req: MappingRequest):
             status_code=400,
             detail=f"Mapping missing required keys: {', '.join(missing)}",
         )
+
+    # after validating keys, we also update the globally saved log_column_mapping
+    helper_dict = {k.strip().lower(): v for k, v in req.mapping.items()}
+    for rlf in REQUIRED_LOGICAL_FIELDS:
+        globalstate.log_column_mapping[rlf] = helper_dict[rlf]
 
     src_path = Path(req.file)
     if not src_path.is_absolute():
@@ -319,3 +322,18 @@ async def preview_eventlog(file: str):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to build preview: {str(e)}")
+
+
+@router.get("/plain_event_log")
+def get_plain_log():
+    """
+    this route is for testing mainly. It does nothing special and may be ignored by
+    the frontend. It simply returns the plain JSON file of the currently uploaded event
+    log as it is stored in pandas DataFrame, with timestamps normalized to iso format
+    """
+    if len(globalstate.current_log) == 0:
+        raise HTTPException(
+            status_code=400, detail="There is no internal event log, need upload first"
+        )
+
+    return globalstate.current_log.to_json(date_format="iso", orient="records")

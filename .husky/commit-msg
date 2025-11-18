@@ -4,11 +4,11 @@
 commit_msg_file=$1
 commit_msg=$(cat "$commit_msg_file")
 
-pattern="^\[(feat|fix|chore|docs|refactor|test)\] .+"
+pattern="^\[(feat|fix|chore|docs|refactor|test|merge)\] .+"
 
 if ! echo "$commit_msg" | grep -Eq "$pattern"; then
   echo "❌ Invalid commit message!"
   echo "Expected format: [type] message"
-  echo "Allowed types: feat, fix, chore, docs, refactor, test"
+  echo "Allowed types: feat, fix, chore, docs, refactor, test, merge"
   exit 1
 fi

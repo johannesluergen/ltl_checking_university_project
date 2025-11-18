@@ -6,26 +6,47 @@
     @dragleave.prevent="isOver = false"
     @drop.prevent="handleDrop"
     @click="triggerFileSelect"
-    :class="{ over: isOver }"
+    :class="{ over: isOver, disabled: uploading }"
+    :aria-busy="uploading"
   >
-    <p>Please upload .XES or .CSV file</p>
-    <input type="file" ref="fileInput" accept=".xes,.csv" @change="handleFileSelect" hidden />
+    <p>{{ dropzoneLabel }}</p>
+    <input
+      type="file"
+      ref="fileInput"
+      accept=".xes,.csv"
+      @change="handleFileSelect"
+      hidden
+      :disabled="uploading"
+    />
   </div>
 
+  <p v-if="statusMessage" class="status">{{ statusMessage }}</p>
   <div v-if="error" :class="['error', { shake: shaking }]">{{ error }}</div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { defineProps, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 const allowedExtensions = ['xes', 'csv']
 
 const isOver = ref(false)
 const error = ref('')
+const statusMessage = ref('')
+const uploading = ref(false)
 const shaking = ref(false)
 const fileInput = ref(null)
 const router = useRouter()
+
+const props = defineProps({
+  navigateAfterUpload: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['uploaded'])
+
+const dropzoneLabel = computed(() =>
+  uploading.value ? 'Uploading... please wait' : 'Please upload .XES or .CSV file'
+)
 
 function validateFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
@@ -59,8 +80,11 @@ function triggerFileSelect() {
 
 async function processFile(file) {
   error.value = ''
+  statusMessage.value = ''
   if (!validateFile(file)) return
 
+  uploading.value = true
+  statusMessage.value = `Uploading ${file.name}...`
   const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
   const formData = new FormData()
   formData.append('file', file)
@@ -74,6 +98,7 @@ async function processFile(file) {
     if (!resp.ok) {
       const detail = data?.detail || data?.message || 'Upload failed'
       error.value = detail
+      statusMessage.value = ''
       return
     }
     // Expect mapping flow always
@@ -83,13 +108,28 @@ async function processFile(file) {
       } else {
         sessionStorage.removeItem('uploadColumns')
       }
-      router.push({ path: '/map', query: { file: data.temp_file, type: data.file_type } })
+      if (props.navigateAfterUpload) {
+        router.push({
+          path: '/app',
+          query: { file: data.temp_file || data.stored_file, type: data.file_type },
+        })
+      } else {
+        emit('uploaded', {
+          temp_file: data.temp_file || data.stored_file,
+          file_type: data.file_type,
+          columns: data.columns || [],
+        })
+      }
+      statusMessage.value = 'Upload complete. Preparing mapping view...'
     } else {
       error.value = 'Unexpected server response.'
     }
   } catch (e) {
     console.error('Upload failed:', e)
     error.value = 'Network error while uploading.'
+    statusMessage.value = ''
+  } finally {
+    uploading.value = false
   }
 }
 </script>
@@ -120,6 +160,11 @@ async function processFile(file) {
 .dropzone.over {
   border-color: #007bff;
   background: #eef5ff;
+}
+.dropzone.disabled {
+  opacity: 0.6;
+  cursor: progress;
+  pointer-events: none;
 }
 .error {
   color: white;
@@ -159,9 +204,10 @@ async function processFile(file) {
   }
 }
 
-.success {
-  color: #16a34a;
+.status {
+  color: #0f172a;
   margin-top: 10px;
+  font-weight: 500;
 }
 
 body {
