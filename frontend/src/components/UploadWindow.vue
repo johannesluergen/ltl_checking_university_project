@@ -12,7 +12,7 @@
     <input type="file" ref="fileInput" accept=".xes,.csv" @change="handleFileSelect" hidden />
   </div>
 
-  <div v-if="error" class="error">{{ error }}</div>
+  <div v-if="error" :class="['error', { shake: shaking }]">{{ error }}</div>
 </template>
 
 <script setup>
@@ -23,6 +23,7 @@ const allowedExtensions = ['xes', 'csv']
 
 const isOver = ref(false)
 const error = ref('')
+const shaking = ref(false)
 const fileInput = ref(null)
 const router = useRouter()
 
@@ -30,10 +31,10 @@ function validateFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (!allowedExtensions.includes(ext)) {
     error.value = `Wrong type: .${ext}`
-    error.classList.add("shake");
-    setTimeout(function() {
-      error.classList.remove("shake");
-    }, 500);
+    shaking.value = true
+    setTimeout(() => {
+      shaking.value = false
+    }, 500)
     return false
   }
   return true
@@ -131,29 +132,29 @@ async function processFile(file) {
   margin-top: 2.5%;
   margin-left: auto;
   margin-right: auto;
-  
+
   padding-top: 5px;
   padding-bottom: 5px;
 
   max-width: 30%;
 }
-.shake{
+.shake {
   animation: shake 0.5s ease-in-out;
 }
-@keyframes shake{
-  0%{
+@keyframes shake {
+  0% {
     transform: translateX(0);
   }
-  25%{
+  25% {
     transform: translateX(5px);
   }
-  50%{
+  50% {
     transform: translateX(-5px);
   }
-  75%{
+  75% {
     transform: translateX(5px);
   }
-  100%{
+  100% {
     transform: translateX(0);
   }
 }
@@ -167,5 +168,4 @@ body {
   margin: 0;
   background-color: white;
 }
-
 </style>
