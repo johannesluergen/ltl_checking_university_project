@@ -21,7 +21,7 @@
   </div>
 
   <p v-if="statusMessage" class="status">{{ statusMessage }}</p>
-  <p v-if="error" class="error">{{ error }}</p>
+  <div v-if="error" :class="['error', { shake: shaking }]">{{ error }}</div>
 </template>
 
 <script setup>
@@ -34,6 +34,7 @@ const isOver = ref(false)
 const error = ref('')
 const statusMessage = ref('')
 const uploading = ref(false)
+const shaking = ref(false)
 const fileInput = ref(null)
 const router = useRouter()
 
@@ -51,6 +52,10 @@ function validateFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (!allowedExtensions.includes(ext)) {
     error.value = `Wrong type: .${ext}`
+    shaking.value = true
+    setTimeout(() => {
+      shaking.value = false
+    }, 500)
     return false
   }
   return true
@@ -162,8 +167,41 @@ async function processFile(file) {
   pointer-events: none;
 }
 .error {
-  color: red;
-  margin-top: 15px;
+  color: white;
+  background-color: #dd3434;
+  border: 0px;
+  text-align: center;
+  border: 2px solid black;
+  border-radius: 5px;
+
+  margin-top: 2.5%;
+  margin-left: auto;
+  margin-right: auto;
+
+  padding-top: 5px;
+  padding-bottom: 5px;
+
+  max-width: 30%;
+}
+.shake {
+  animation: shake 0.5s ease-in-out;
+}
+@keyframes shake {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(5px);
+  }
+  50% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+  100% {
+    transform: translateX(0);
+  }
 }
 
 .status {
