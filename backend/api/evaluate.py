@@ -107,10 +107,10 @@ def evaluate():
         )
 
     mapping_cols = _resolve_mapping_columns()
-    # clean up current_log but only drop rows missing case identifier
+    # clean up current_log and drop ALL rows containing a null value anywhere
+    # (we do this so we dont run into headache later when applying pm4py filter rules)
     clean_log = globalstate.current_log.copy()
-    case_col = mapping_cols["case_id"]
-    clean_log = clean_log.dropna(subset=[case_col])
+    clean_log.dropna(inplace=True)
     _ensure_columns_exist(clean_log, mapping_cols)
 
     # calculate SAT subset of log with filtering

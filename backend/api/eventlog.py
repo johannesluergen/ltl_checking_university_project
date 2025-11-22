@@ -75,6 +75,8 @@ async def upload_eventlog(file: UploadFile = File(...)):
 
             # before returning, we update and read into our global DataFrame object
             globalstate.current_log = pd.read_csv(temp_path)
+            # reset log_column_mapping, cause new uploaded log means old mapping outdated
+            globalstate.log_column_mapping = {}
 
             return {
                 "mapping_required": True,
@@ -94,6 +96,8 @@ async def upload_eventlog(file: UploadFile = File(...)):
         )
         globalstate.current_log = _normalize_xes_columns(pm4py.convert_to_dataframe(xes_log))
         detected_columns = sorted(list(globalstate.current_log.columns))
+        # reset log_column_mapping, cause new uploaded log means old mapping outdated
+        globalstate.log_column_mapping = {}
 
         return {
             "mapping_required": True,
