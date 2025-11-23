@@ -2,4 +2,4 @@
 max-line-length = 100
 exclude = .venv,__pycache__,uploads,node_modules
 # ignore E501 for this file because it has long long description strings from PM4PY documentation
-per-file-ignores = backend/services/globalstate.py: E501
+per-file-ignores = backend/services/pm4py_lookup.py: E501
