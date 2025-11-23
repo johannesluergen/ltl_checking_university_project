@@ -111,6 +111,12 @@ def evaluate():
     # (we do this so we dont run into headache later when applying pm4py filter rules)
     clean_log = globalstate.current_log.copy()
     clean_log.dropna(inplace=True)
+    # also, some additional cleaning:
+    # PM4PY filter functions expect the case_id column to be of type str
+    clean_log[mapping_cols["case_id"]] = clean_log[mapping_cols["case_id"]].astype(str)
+    # PM4PY filter functions expect the timestamp column to be of type datetime
+    clean_log[mapping_cols["timestamp"]] = pd.to_datetime(clean_log[mapping_cols["timestamp"]])
+
     _ensure_columns_exist(clean_log, mapping_cols)
 
     # calculate SAT subset of log with filtering
