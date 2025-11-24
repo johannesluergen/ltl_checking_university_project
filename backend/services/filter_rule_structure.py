@@ -75,6 +75,22 @@ class Filter_Rule(BaseModel):
         return self
 
 
+def _check_list(ls: list):
+    # this helper function simply returns if ls is a valid list, but raises a ValueError if not
+    if not (isinstance(ls, list)):
+        raise ValueError(f"{ls} is not a list, but needs to be a list!(JSON array)")
+    # at this point it's gotta be a valid list
+    return
+
+
+def _check_str(s: str):
+    # this helper function simply returns if s is a valid string, but raises a ValueError if not
+    if not (isinstance(s, str)):
+        raise ValueError(f"{s} is not a string, but needs to be a string!")
+    # at this point it's gotta be a valid string
+    return
+
+
 class Extended_Filter_Rule(Filter_Rule):
     """
     extends the Filter_Rule class by an extra field "required_params", which for non-leaf nodes
@@ -121,7 +137,7 @@ class Extended_Filter_Rule(Filter_Rule):
 
         for key in self.required_params:
             # we check all the required parameters for their correct types. If they are not correct,
-            # we try to cast them. If that fails, our validator fails
+            # we try to cast them (only for primitives and tuples though!)
             expected_type = pm4py_lookup_table[self.filter_rule_name]["required_params_types"][key]
 
             try:
@@ -130,40 +146,40 @@ class Extended_Filter_Rule(Filter_Rule):
                         self.required_params[key] = expected_type(self.required_params[key])
 
                 elif expected_type == "list_or_set_of_str":
-                    if not (isinstance(self.required_params[key], list)):
-                        self.required_params[key] = list(self.required_params[key])
-                    # at this point it's gotta be a valid list
-                    for i, s in enumerate(self.required_params[key]):
-                        # save the check since even if it's a string already casting again wont hurt
-                        self.required_params[key][i] = str(s)
+                    _check_list(self.required_params[key])
+                    for s in self.required_params[key]:
+                        _check_str(s)
 
                 elif expected_type == "tuple_of_two_str":
-                    self.required_params[key] = list(self.required_params[key])
-                    for i, s in enumerate(self.required_params[key]):
-                        self.required_params[key][i] = str(s)
+                    # JSON should have transmitted this as an array, which gets turned to a Python
+                    # list
+                    _check_list(self.required_params[key])
+                    for s in self.required_params[key]:
+                        _check_str(s)
+
+                    # we convert to tuple because pm4py needs it like that
                     self.required_params[key] = tuple(self.required_params[key])
                     length = len(self.required_params[key])
                     if length != 2:
-                        raise ValueError(f"There should be two entries in the tuple, not {length}!")
+                        raise ValueError(
+                            f"There should be two entries in the tuple "
+                            f"{self.required_params[key]}, not {length}!"
+                        )
 
                 elif expected_type == "list_of_tuples_of_str":
-                    if not (isinstance(self.required_params[key], list)):
-                        self.required_params[key] = list(self.required_params[key])
-                    # now it's gotta be a list
-                    for i, entry in enumerate(self.required_params[key]):
-                        self.required_params[key][i] = list(entry)
-                        for j, s in enumerate(self.required_params[key][i]):
-                            self.required_params[key][i][j] = str(s)
-                        self.required_params[key][i] = tuple(self.required_params[key][i])
+                    _check_list(self.required_params[key])
+                    for i, ls in enumerate(self.required_params[key]):
+                        _check_list(ls)
+                        for s in ls:
+                            _check_str(s)
+                        self.required_params[key][i] = tuple(ls)
 
                 elif expected_type == "list_of_lists_of_str":
-                    if not (isinstance(self.required_params[key], list)):
-                        self.required_params[key] = list(self.required_params[key])
-                    # now it's gotta be a list
-                    for i, entry in enumerate(self.required_params[key]):
-                        self.required_params[key][i] = list(entry)
-                        for j, s in enumerate(self.required_params[key][i]):
-                            self.required_params[key][i][j] = str(s)
+                    _check_list(self.required_params[key])
+                    for ls in self.required_params[key]:
+                        _check_list(ls)
+                        for s in ls:
+                            _check_str(s)
 
                 elif expected_type == "first_or_last_str":
                     # pm4py function that needs this should really give a useful error message here

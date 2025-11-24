@@ -51,8 +51,8 @@ def update_currently_active(payload: dict):
     the currently_active_filter. Specifically, the payload should have the Extended_Filter_Rule
     object structure (Filter_Rule extended with values for the required parameters).
     The required parameters as well as available filter rule names can be seen by the frontend by
-    first calling the "GET OVERVIEW ENDPOINT". The names are the keys of that object on
-    the highest level.
+    first calling the GET /api/filter-rule/overview-of-all-rules ENDPOINT. The filter rule names
+    are the keys of that object on the highest level.
 
     An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
     the full tree/filter is represented by the root node. Each node must have a key
@@ -62,7 +62,7 @@ def update_currently_active(payload: dict):
             in our overview object
         -"required_params" , which is a dict/ mapping of the required parameters and their values
             (must be empty for non-leafs!)
-        -"children" , which must be a list/JSON array of extended Filter_Rule objects. Note that
+        -"children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
             the value of "children" must be logically consistent with "type_of_node":
               -"leaf" nodes must have no children (empty list)
               -"not" nodes  must have one child (list with one entry)
@@ -97,8 +97,6 @@ def update_currently_active(payload: dict):
             }
         ]
     }
-
-    When this endpoint encounters no problems it will return the new currently_active_filter rule.
     """
     try:
         efr = Extended_Filter_Rule(**payload)
@@ -106,15 +104,43 @@ def update_currently_active(payload: dict):
         raise HTTPException(status_code=400, detail=f"Wrong payload format: {ve}")
     except ValidationError as ve:
         raise HTTPException(status_code=422, detail=ve.errors())
+
     # if we are here, efr is successfully instantiated as an Extended_Filter_Rule object.
     # this means that all the heavy validation lifting is already done, the payload is
     # well-formed and we have validated correct types for all required_parameters
     # now all that is left to do is update our pm4py_lookup_table with the given parameter values,
     # and then finally to update the global currently_active_filter
+
     _update_pm4py_lookup_table(efr)
     globalstate.currently_active_filter = efr.to_regular_Filter_Rule()
 
 
+def _reduced_view_of_table_entry(d: dict):
+    return {
+        key: val for key, val in d.items() if (key not in {"required_params_mapping", "callable"})
+    }
+
+
 @router.get("/overview-of-all-rules")
 def get_overview():
-    """ """
+    """
+    This route returns a view of the pm4py_lookup_table that is reduced to what is interesting for
+    the frontend. Specifically, the JSON that gets returned will look like this:
+
+    {"filter_1_name":
+        {"description" : str,
+         "required_params_types": dict{ "requiredParam" : type }
+        },
+     "filter_2_name":
+        ...
+    }
+
+    Note that the description strings include linebreaks (\n) that should be obeyed by the frontend
+    rendering because they are needed for a nice clean structure of the description.
+    Also note that required_params_types is only there as a reference; the required name, input
+    and format/type for each needed parameter is fully explained to the user in the description
+    string. Also, required_params_types includes standard Python types like 'bool', but also
+    custom types which are strings such as "first_or_last_str" which are used by the backend for
+    custom validation purposes.
+    """
+    return {k: _reduced_view_of_table_entry(v) for k, v in globalstate.pm4py_lookup_table.items()}
