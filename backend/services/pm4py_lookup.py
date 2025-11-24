@@ -147,7 +147,7 @@ pm4py_lookup_table = {
             "Filters a log based on a specified set of variants."
             "\n\n"
             "Required Parameters:\n"
-            "- variants – Collection of variants to filter. A variant should be specified as a list of tuples of activity names (string), e.g., [('a', 'b', 'c')].\n"
+            "- variants – Collection of variants to filter. A variant should be specified as a list of tuples (in JSON: array/list) of activity names (string), e.g., [('a', 'b', 'c')].\n"
             "- retain (bool) – Boolean indicating whether to retain (if True) or remove (if False) traces conforming to the specified variants."
         ),
         "required_params_mapping": {"variants": None, "retain": None},
@@ -159,7 +159,7 @@ pm4py_lookup_table = {
             "Retains traces that contain any of the specified 'directly follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of tuples of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of tuples (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
@@ -171,7 +171,7 @@ pm4py_lookup_table = {
             "Retains traces that contain any of the specified 'eventually follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>,<a,d,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of tuples of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of tuples (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
@@ -244,7 +244,7 @@ pm4py_lookup_table = {
             "Filters the event log based on the performance of specified paths.\n\nIf keep=True, retains cases having the specified path (tuple of 2 activities) with a duration between min_performance and max_performance.\nIf keep=False, discards cases having the specified path with a duration between min_performance and max_performance."
             "\n\n"
             "Required Parameters:\n"
-            "- path – Tuple of two strings, namely of activity names (source_activity, target_activity).\n"
+            "- path – Tuple (in JSON: array/list) of two strings, namely of activity names (source_activity, target_activity).\n"
             "- min_performance (float) – Minimum allowed performance of the path. Base unit is seconds, so 1.0 == 1 second.\n"
             "- max_performance (float) – Maximum allowed performance of the path. Base unit is seconds, so 3600.0 == 1 hour.\n"
             "- keep (bool) – Boolean indicating whether to keep (if True) or discard (if False) the cases with the specified performance."
