@@ -90,7 +90,7 @@ def update_currently_active(payload: dict):
                     {
                     "type_of_node": "leaf",
                     "filter_rule_name": "filter_activity_done_different_resources",
-                    "required_params": {"activity": "some_activity", "keep_violations": True},
+                    "required_params": {"activity": "some_activity", "keep_violations": true},
                     "children": []
                     }
                 ]
@@ -99,7 +99,7 @@ def update_currently_active(payload: dict):
                 "type_of_node": "leAF",
                 "filter_rule_name": "filter_four_eyes_principle",
                 "required_params": {"activity1": "some_activity", "activity2": "another_activity",
-                    "keep_violations": False},
+                    "keep_violations": false},
                 "children": []
                 }
             ]
