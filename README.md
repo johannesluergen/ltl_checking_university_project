@@ -23,8 +23,13 @@ ltl/
 ├── backend/
 │   ├── api/
 │   │   └── eventlog.py          # Event log upload, mapping, and preview endpoints
+│   │   └── evaluate.py          # Evaluate endpoint (filtering functionality)
+│   │   └── filter_rule.py       # filter rule endpoints, overview, getting and setting
 │   ├── services/
 │   │   └── __init__.py          # Placeholder for future LTL evaluation logic
+│   │   └── globalstate.py       # stores relevant globally needed and shared data
+│   │   └── filter_rule_structure.py   # defines Filter_Rule class
+│   │   └── pm4py_lookup.py      # stores PM4PY lookup table
 │   ├── __init__.py              # Marks backend as a Python package
 │   ├── main.py                  # FastAPI entry point
 │   └── requirements.txt         # Backend Python dependencies

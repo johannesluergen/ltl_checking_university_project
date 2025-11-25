@@ -25,8 +25,11 @@ Current usage:
 - log_column_mapping: dict mapping actual column names to standardized names needed
     for our filtering functionality
 
+- SINCE SPRINT TWO:
+- pm4py_lookup_table reference (see pm4py_lookup.py for details)
+- currently_active_filter (see filter_rule_structure for data structure details)
+
 Possible future usage:
-- Hold currently active filtering rule
 - Hold currently saved user filter queries
 
 Modules throughout the backend can import this module to:
@@ -36,8 +39,18 @@ Modules throughout the backend can import this module to:
 
 import pandas as pd
 
+import backend.services.pm4py_lookup as pm4py_lookup
+from backend.services.filter_rule_structure import Filter_Rule
+
 current_log = pd.DataFrame()
 
 filtered_log = pd.DataFrame()
 
 log_column_mapping = {}
+
+pm4py_lookup_table = pm4py_lookup.pm4py_lookup_table
+
+# default filter in the beginning, see pm4py_lookup.py for details
+currently_active_filter = Filter_Rule(
+    type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
+)

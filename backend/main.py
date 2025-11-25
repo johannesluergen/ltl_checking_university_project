@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.evaluate import router as evaluate_router
 from backend.api.eventlog import router as eventlog_router
+from backend.api.filter_rule import router as filter_rule_router
 
 app = FastAPI(title="LTL Backend")
 
@@ -18,6 +19,7 @@ app.add_middleware(
 # Register routers
 app.include_router(eventlog_router)
 app.include_router(evaluate_router)
+app.include_router(filter_rule_router)
 
 
 @app.get("/")

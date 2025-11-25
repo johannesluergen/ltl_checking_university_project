@@ -4,6 +4,7 @@ event log (which can later be extended for PM4PY rule composition) and expose
 an API endpoint that returns the filtered log.
 """
 
+import inspect
 from typing import Dict
 
 import pandas as pd
@@ -11,28 +12,65 @@ from fastapi import APIRouter, HTTPException
 from pandas import DataFrame
 
 import backend.services.globalstate as globalstate
+from backend.services.filter_rule_structure import Filter_Rule
 
 REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")
 
 router = APIRouter(prefix="/api/evaluate", tags=["evaluate"])
 
 
-def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str]) -> DataFrame:
+def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str], fr: Filter_Rule) -> DataFrame:
     """
-    We build in this intermediate helper function so that later
-    we only need to modify what this function does, and not modify
-    how the actual evaluate route works. This function does something
-    (currently calls another function) and then returns the SAT subset of current_log
+    This helper function does the actual filtering work and then returns the SAT subset
+    of the log it was passed as a function parameter. It recursively evaluates the
+    Filter_Rule it was passed as another function parameter.
+    We never write/change log parameter so Python's call by reference is okay.
     """
-    return stupidFiltering(
-        # be on the safe side here and always give deep copy of current_log as
-        # function parameter to avoid Python call-by-reference issues
-        log.copy(),
-        activity_key=mapping_cols["activity"],
-        timestamp_key=mapping_cols["timestamp"],
-        case_id_key=mapping_cols["case_id"],
-        resource_key=mapping_cols["resource"],
-    )
+    if fr.type_of_node == "and":
+        log1 = _helper_evaluate(log, mapping_cols, fr.children[0])
+        log2 = _helper_evaluate(log, mapping_cols, fr.children[1])
+        return log1.merge(log2)
+    elif fr.type_of_node == "or":
+        log1 = _helper_evaluate(log, mapping_cols, fr.children[0])
+        log2 = _helper_evaluate(log, mapping_cols, fr.children[1])
+        return pd.concat([log1, log2], ignore_index=True).drop_duplicates()
+    elif fr.type_of_node == "not":
+        child_log = _helper_evaluate(log, mapping_cols, fr.children[0])
+        res_log = _calculate_diff_of_two_dataframes(log, child_log)
+        del child_log
+        return res_log
+    else:  # prior Filter_Rule validation guarantees fr.type_of_node must be 'leaf' now
+
+        # get needed parameters of the target pm4py filter function
+        sig = inspect.signature(globalstate.pm4py_lookup_table[(fr.filter_rule_name)]["callable"])
+        needed_params = list(sig.parameters.keys())
+
+        # we always need a "log" parameter
+        actual_params = {"log": log}
+        # now insert all required params from the lookup_table
+        actual_params.update(
+            globalstate.pm4py_lookup_table[fr.filter_rule_name][("required_params_mapping")]
+        )
+        # finally, for our key columns that most pm4py functions use (partially), consult
+        # our mapping object (we find the entry by dropping the "_key" at the end)
+        for x in set(needed_params) & {
+            "activity_key",
+            "case_id_key",
+            "resource_key",
+            "timestamp_key",
+        }:
+            actual_params[x] = mapping_cols[x[:-4]]
+        # now our actual_params are fully built; still sanity-check them:
+        if set(needed_params) != set(actual_params.keys()):
+            raise KeyError(
+                f"Mismatch of parameters for pm4py function: {fr.filter_rule_name}. "
+                f"Needed params: {needed_params} versus actually given params: "
+                f"{actual_params.keys()}"
+            )
+
+        del needed_params
+        # call the callable by unpacking actual_params dict
+        return globalstate.pm4py_lookup_table[fr.filter_rule_name]["callable"](**actual_params)
 
 
 def _case_ids_to_numeric(series: pd.Series) -> pd.Series:
@@ -107,14 +145,27 @@ def evaluate():
         )
 
     mapping_cols = _resolve_mapping_columns()
-    # clean up current_log but only drop rows missing case identifier
+    # clean up current_log and drop ALL rows containing a null value anywhere
+    # (we do this so we dont run into headache later when applying pm4py filter rules)
     clean_log = globalstate.current_log.copy()
-    case_col = mapping_cols["case_id"]
-    clean_log = clean_log.dropna(subset=[case_col])
+    clean_log.dropna(inplace=True)
+    # also, some additional cleaning:
+    # PM4PY filter functions expect the case_id column to be of type str
+    clean_log[mapping_cols["case_id"]] = clean_log[mapping_cols["case_id"]].astype(str)
+    # PM4PY filter functions expect the timestamp column to be of type datetime
+    clean_log[mapping_cols["timestamp"]] = pd.to_datetime(clean_log[mapping_cols["timestamp"]])
+
     _ensure_columns_exist(clean_log, mapping_cols)
 
     # calculate SAT subset of log with filtering
-    sat_log = _helper_evaluate(clean_log, mapping_cols)
+    try:
+        sat_log = _helper_evaluate(clean_log, mapping_cols, globalstate.currently_active_filter)
+    except KeyError as ke:
+        raise HTTPException(
+            status_code=500,
+            detail="Backend problem: Pm4py function could not"
+            f"be called because not all necessary parameters are there: {ke}",
+        )
 
     # calculate NSAT subset of log as difference
     nsat_log = _calculate_diff_of_two_dataframes(clean_log, sat_log)
