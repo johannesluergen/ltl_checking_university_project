@@ -40,7 +40,7 @@ Modules throughout the backend can import this module to:
 import pandas as pd
 
 import backend.services.pm4py_lookup as pm4py_lookup
-from backend.services.filter_rule_structure import Filter_Rule
+from backend.services.filter_rule_structure import Extended_Filter_Rule, Filter_Rule
 
 current_log = pd.DataFrame()
 
@@ -53,4 +53,11 @@ pm4py_lookup_table = pm4py_lookup.pm4py_lookup_table
 # default filter in the beginning, see pm4py_lookup.py for details
 currently_active_filter = Filter_Rule(
     type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
+)
+
+currently_active_filter_with_params = Extended_Filter_Rule(
+    type_of_node="LeAf",
+    filter_rule_name="no_filter_at_all",
+    children=[],
+    required_params={"all_cases_satisfy_this_rule": True},
 )
