@@ -4,6 +4,8 @@ the currently active filtering rule as well as get an overview of the offered pm
 and their description.
 """
 
+import copy
+
 from fastapi import APIRouter, HTTPException
 from pydantic import ValidationError
 
@@ -18,9 +20,12 @@ def get_currently_active():
     """
     This get route returns the JSON object of the currently_active_filter, which is a pydantic
     model of the type Filter_Rule, which contains three fields:
-      type_of_node: str
-      filter_rule_name: str
-      children: List[Filter_Rule] (recursive, if there are children they will be Filter_Rules also)
+
+    - type_of_node: str
+    - filter_rule_name: str
+    - children: List[Filter_Rule]
+
+    It's recursive, if there are children they will be Filter_Rules also.
     This route can be requested even when prior to this no currently_active_filter has been posted,
     because with our design there is always a default currently_active_filter in the beginning.
     """
@@ -70,33 +75,36 @@ def update_currently_active(payload: dict):
               -"or" nodes must have two children (list with two entries)
 
     Here is an example of a valid payload:
-    {
-        "type_of_node": "And",
-        "filter_rule_name": "",
-        "required_params": {},
-        "children": [
-            {
-            "type_of_node": "NOT",
+
+
+        {
+            "type_of_node": "And",
             "filter_rule_name": "",
             "required_params": {},
             "children": [
                 {
-                "type_of_node": "leaf",
-                "filter_rule_name": "filter_activity_done_different_resources",
-                "required_params": {"activity": "some_activity", "keep_violations": True},
+                "type_of_node": "NOT",
+                "filter_rule_name": "",
+                "required_params": {},
+                "children": [
+                    {
+                    "type_of_node": "leaf",
+                    "filter_rule_name": "filter_activity_done_different_resources",
+                    "required_params": {"activity": "some_activity", "keep_violations": True},
+                    "children": []
+                    }
+                ]
+                },
+                {
+                "type_of_node": "leAF",
+                "filter_rule_name": "filter_four_eyes_principle",
+                "required_params": {"activity1": "some_activity", "activity2": "another_activity",
+                    "keep_violations": False},
                 "children": []
                 }
             ]
-            },
-            {
-            "type_of_node": "leAF",
-            "filter_rule_name": "filter_four_eyes_principle",
-            "required_params": {"activity1": "some_activity", "activity2": "another_activity",
-                "keep_violations": False},
-            "children": []
-            }
-        ]
-    }
+        }
+
     """
     try:
         efr = Extended_Filter_Rule(**payload)
@@ -116,31 +124,41 @@ def update_currently_active(payload: dict):
 
 
 def _reduced_view_of_table_entry(d: dict):
-    return {
-        key: val for key, val in d.items() if (key not in {"required_params_mapping", "callable"})
+    res_dict = {
+        key: copy.deepcopy(val)
+        for key, val in d.items()
+        if (key not in {"required_params_mapping", "callable"})
     }
+    # to make it JSON serializable we need to stringify all types
+    for param in res_dict["required_params_types"]:
+        res_dict["required_params_types"][param] = str(res_dict["required_params_types"][param])
+
+    return res_dict
 
 
 @router.get("/overview-of-all-rules")
 def get_overview():
     """
     This route returns a view of the pm4py_lookup_table that is reduced to what is interesting for
-    the frontend. Specifically, the JSON that gets returned will look like this:
-
-    {"filter_1_name":
-        {"description" : str,
-         "required_params_types": dict{ "requiredParam" : type }
-        },
-     "filter_2_name":
-        ...
-    }
-
-    Note that the description strings include linebreaks (\n) that should be obeyed by the frontend
-    rendering because they are needed for a nice clean structure of the description.
+    the frontend. Note that the description strings include linebreaks (\\n) that should be obeyed
+    by the frontend rendering because they are needed for a nice clean structure of the
+    description.
     Also note that required_params_types is only there as a reference; the required name, input
     and format/type for each needed parameter is fully explained to the user in the description
     string. Also, required_params_types includes standard Python types like 'bool', but also
     custom types which are strings such as "first_or_last_str" which are used by the backend for
     custom validation purposes.
+
+    Specifically, the JSON that gets returned will look like this:
+
+
+        {"filter_1_name":
+            {"description" : str,
+             "required_params_types": dict{ "requiredParam" : type }
+            },
+         "filter_2_name":
+            ...
+        }
+
     """
     return {k: _reduced_view_of_table_entry(v) for k, v in globalstate.pm4py_lookup_table.items()}

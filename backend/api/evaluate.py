@@ -42,9 +42,9 @@ def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str], fr: Filter_Ru
     else:  # prior Filter_Rule validation guarantees fr.type_of_node must be 'leaf' now
 
         # get needed parameters of the target pm4py filter function
-        needed_params = dict(
-            inspect.signature(globalstate.pm4py_lookup_table[(fr.filter_rule_name)]["callable"])
-        ).keys()
+        sig = inspect.signature(globalstate.pm4py_lookup_table[(fr.filter_rule_name)]["callable"])
+        needed_params = list(sig.parameters.keys())
+
         # we always need a "log" parameter
         actual_params = {"log": log}
         # now insert all required params from the lookup_table

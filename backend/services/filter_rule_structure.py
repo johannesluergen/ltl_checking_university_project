@@ -58,7 +58,7 @@ class Filter_Rule(BaseModel):
             raise ValueError("Leaf nodes cant have any children!")
         elif (self.type_of_node == "not") and (len(self.children) != 1):
             raise ValueError("Not nodes must have exactly one child!")
-        else:  # must be an 'and' or 'or' node now
+        elif self.type_of_node in {"and", "or"}:
             if len(self.children) != 2:
                 raise ValueError("And/Or nodes must have exactly two children!")
 
@@ -100,6 +100,8 @@ class Extended_Filter_Rule(Filter_Rule):
     """
 
     required_params: dict
+    # override type hint
+    children: List["Extended_Filter_Rule"]
 
     @model_validator(mode="after")
     def only_leaves_should_have_params(self):
