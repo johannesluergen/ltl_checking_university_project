@@ -145,10 +145,11 @@ def evaluate():
         )
 
     mapping_cols = _resolve_mapping_columns()
-    # clean up current_log and drop ALL rows containing a null value anywhere
+    # clean up current_log and drop ALL rows containing a null value IN KEY COLUMNS ONLY
     # (we do this so we dont run into headache later when applying pm4py filter rules)
     clean_log = globalstate.current_log.copy()
-    clean_log.dropna(inplace=True)
+    required_columns = {mapping_cols[x] for x in REQUIRED_MAPPING_KEYS}
+    clean_log.dropna(subset=required_columns, inplace=True)
     # also, some additional cleaning:
     # PM4PY filter functions expect the case_id column to be of type str
     clean_log[mapping_cols["case_id"]] = clean_log[mapping_cols["case_id"]].astype(str)
