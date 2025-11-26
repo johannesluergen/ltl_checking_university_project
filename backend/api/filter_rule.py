@@ -21,15 +21,37 @@ def get_currently_active():
     This get route returns the JSON object of the currently_active_filter, which is a pydantic
     model of the type Filter_Rule, which contains three fields:
 
-    - type_of_node: str
-    - filter_rule_name: str
-    - children: List[Filter_Rule]
+    - type_of_node: str (in {"leaf","and","or","not"})
+    - filter_rule_name: str ("" empty string for non-leafs)
+    - children: List[Filter_Rule] (empty list for leafs)
 
     It's recursive, if there are children they will be Filter_Rules also.
     This route can be requested even when prior to this no currently_active_filter has been posted,
     because with our design there is always a default currently_active_filter in the beginning.
     """
     return globalstate.currently_active_filter
+
+
+@router.get("/currently-active-with-parameters", response_model=Extended_Filter_Rule)
+def get_currently_active_with_params():
+    """
+    This get route returns the JSON object of the currently_active_filter with its currently
+    mapped params, which is a pydantic model of the type Extended_Filter_Rule, which contains
+    four fields:
+
+    - type_of_node: str (in {"leaf","and","or","not"})
+    - filter_rule_name: str ("" empty string for non-leafs)
+    - children: List[Extended_Filter_Rule] (empty list for leafs)
+    - required_params: dict{"required_param1": value1, ..., "required_paramN": valueN}
+      (empty dict for non-leafs)
+
+    Note that required_params here is the param_mapping as it is currently saved by the backend
+    for this rule and as it will be applied when calling the evaluate endpoint.
+    The data structure is recursive, if there are children they will be Extended_Filter_Rules also.
+    This route can be requested even when prior to this no currently_active_filter has been posted,
+    because with our design there is always a default currently_active_filter in the beginning.
+    """
+    return globalstate.currently_active_filter_with_params
 
 
 def _update_pm4py_lookup_table(efr: Extended_Filter_Rule):
@@ -108,6 +130,7 @@ def update_currently_active(payload: dict):
     """
     try:
         efr = Extended_Filter_Rule(**payload)
+        efr.are_leaf_filter_rules_unique()
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=f"Wrong payload format: {ve}")
     except ValidationError as ve:
@@ -121,6 +144,7 @@ def update_currently_active(payload: dict):
 
     _update_pm4py_lookup_table(efr)
     globalstate.currently_active_filter = efr.to_regular_Filter_Rule()
+    globalstate.currently_active_filter_with_params = efr
 
 
 def _reduced_view_of_table_entry(d: dict):

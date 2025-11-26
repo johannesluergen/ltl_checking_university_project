@@ -74,6 +74,30 @@ class Filter_Rule(BaseModel):
 
         return self
 
+    @classmethod
+    def _recursive_helper_are_leafs_unique(cls, fr: Filter_Rule, ls: list):
+        if fr.type_of_node in {"and", "or"}:
+            Filter_Rule._recursive_helper_are_leafs_unique(fr.children[0], ls)
+            Filter_Rule._recursive_helper_are_leafs_unique(fr.children[1], ls)
+        elif fr.type_of_node == "not":
+            Filter_Rule._recursive_helper_are_leafs_unique(fr.children[0], ls)
+        elif fr.type_of_node == "leaf":
+            ls.append(fr.filter_rule_name)
+
+    # not a validator because Pydantic's recursive checking does not make sense here:
+    # we want to check it once at the root level: Does any filter_rule_name only appear once?
+    # this is necessary because our current logic cant save two independent parameter mappings,
+    # and it's also conceptually not desirable (why use the same rule twice??)
+    def are_leaf_filter_rules_unique(self):
+        ls = list()
+        # the helper function modifies ls to contain ALL appearing filter_rule_names
+        Filter_Rule._recursive_helper_are_leafs_unique(self, ls)
+        if len(ls) > len(set(ls)):
+            # this means something appears more than once
+            raise ValueError("The given Filter_Rule must not contain any filter_rule_name twice!")
+        else:  # all is good
+            return
+
 
 def _check_list(ls: list):
     # this helper function simply returns if ls is a valid list, but raises a ValueError if not
