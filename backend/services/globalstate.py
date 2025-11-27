@@ -61,3 +61,5 @@ currently_active_filter_with_params = Extended_Filter_Rule(
     children=[],
     required_params={"all_cases_satisfy_this_rule": True},
 )
+
+list_of_user_filters = [None, None, None, None, None]

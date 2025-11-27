@@ -6,7 +6,8 @@ and their description.
 
 import copy
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 import backend.services.globalstate as globalstate
@@ -36,21 +37,59 @@ def get_currently_active():
 def get_currently_active_with_params():
     """
     This get route returns the JSON object of the currently_active_filter with its currently
-    mapped params, which is a pydantic model of the type Extended_Filter_Rule, which contains
-    four fields:
-
-    - type_of_node: str (in {"leaf","and","or","not"})
-    - filter_rule_name: str ("" empty string for non-leafs)
-    - children: List[Extended_Filter_Rule] (empty list for leafs)
-    - required_params: dict{"required_param1": value1, ..., "required_paramN": valueN}
-      (empty dict for non-leafs)
+    mapped params, which is a pydantic model of the type Extended_Filter_Rule.
 
     Note that required_params here is the param_mapping as it is currently saved by the backend
     for this rule and as it will be applied when calling the evaluate endpoint.
-    The data structure is recursive, if there are children they will be Extended_Filter_Rules also.
     This route can be requested even when prior to this no currently_active_filter has been posted,
     because with our design there is always a default currently_active_filter in the beginning.
+
+    An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
+    the full tree/filter is represented by the root node. Each node must have a key
+    - "type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
+    - "filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
+        nodes; or for leafs must be the exact name of a filter function which is included
+        in our overview object
+    - "required_params" , which is a dict/ mapping of the required parameters and their values
+        (must be empty for non-leafs!)
+    - "children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
+        the value of "children" must be logically consistent with "type_of_node":
+        - "leaf" nodes must have no children (empty list)
+        - "not" nodes  must have one child (list with one entry)
+        - "and" nodes must have two children (list with two entries)
+        - "or" nodes must have two children (list with two entries)
+
+    Here is an example of a valid JSON Extended_Filter_Rule representation:
+
+        {
+            "type_of_node": "And",
+            "filter_rule_name": "",
+            "required_params": {},
+            "children": [
+                {
+                "type_of_node": "NOT",
+                "filter_rule_name": "",
+                "required_params": {},
+                "children": [
+                    {
+                    "type_of_node": "leaf",
+                    "filter_rule_name": "filter_activity_done_different_resources",
+                    "required_params": {"activity": "some_activity", "keep_violations": true},
+                    "children": []
+                    }
+                ]
+                },
+                {
+                "type_of_node": "leAF",
+                "filter_rule_name": "filter_four_eyes_principle",
+                "required_params": {"activity1": "some_activity", "activity2": "another_activity",
+                    "keep_violations": false},
+                "children": []
+                }
+            ]
+        }
     """
+
     return globalstate.currently_active_filter_with_params
 
 
@@ -83,21 +122,20 @@ def update_currently_active(payload: dict):
 
     An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
     the full tree/filter is represented by the root node. Each node must have a key
-        -"type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
-        -"filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
-            nodes; or for leafs must be the exact name of a filter function which is included
-            in our overview object
-        -"required_params" , which is a dict/ mapping of the required parameters and their values
-            (must be empty for non-leafs!)
-        -"children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
-            the value of "children" must be logically consistent with "type_of_node":
-              -"leaf" nodes must have no children (empty list)
-              -"not" nodes  must have one child (list with one entry)
-              -"and" nodes must have two children (list with two entries)
-              -"or" nodes must have two children (list with two entries)
+    - "type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
+    - "filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
+        nodes; or for leafs must be the exact name of a filter function which is included
+        in our overview object
+    - "required_params" , which is a dict/ mapping of the required parameters and their values
+        (must be empty for non-leafs!)
+    - "children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
+        the value of "children" must be logically consistent with "type_of_node":
+        - "leaf" nodes must have no children (empty list)
+        - "not" nodes  must have one child (list with one entry)
+        - "and" nodes must have two children (list with two entries)
+        - "or" nodes must have two children (list with two entries)
 
-    Here is an example of a valid payload:
-
+    Here is an example of a valid JSON Extended_Filter_Rule representation:
 
         {
             "type_of_node": "And",
@@ -126,8 +164,8 @@ def update_currently_active(payload: dict):
                 }
             ]
         }
-
     """
+
     try:
         efr = Extended_Filter_Rule(**payload)
         efr.are_leaf_filter_rules_unique()
@@ -186,3 +224,254 @@ def get_overview():
 
     """
     return {k: _reduced_view_of_table_entry(v) for k, v in globalstate.pm4py_lookup_table.items()}
+
+
+def _check_filter_id(filter_id: int):
+    """
+    this helper function simply checks whether the filter_id is potentially valid.
+    """
+    if (filter_id < 0) or (filter_id > 4):
+        raise HTTPException(
+            status_code=400,
+            detail=f"filter_id {filter_id} is out of bounds! Must "
+            "be between 0 and 4, inclusive.",
+        )
+    else:
+        return
+
+
+def _find_first_None(ls: list) -> int:
+    # return index i if ls[i] is None
+    for i in range(len(ls)):
+        if ls[i] is None:
+            return i
+    # return default return -1 if no None was found
+    return -1
+
+
+@router.get("/user-filter/{filter_id}", response_model=Extended_Filter_Rule)
+def get_user_filter(filter_id: int):
+    """
+    returns user filter with index filter_id from our list_of_user_filters, if existent (not null).
+    The list can store five entries at max, and the filter_id is the index of the filter in the
+    list, if existent. The internal logic is such that the same filter_id that was returned in
+    the "POST /api/filter-rule/store-new-user-filter" ENDPOINT can always be used to get that user
+    filter, regardless of whether other entries have been deleted in the meanwhile.
+
+    A User filter is an Extended_Filter_Rule object.
+    An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
+    the full tree/filter is represented by the root node. Each node must have a key
+    - "type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
+    - "filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
+        nodes; or for leafs must be the exact name of a filter function which is included
+        in our overview object
+    - "required_params" , which is a dict/ mapping of the required parameters and their values
+        (must be empty for non-leafs!)
+    - "children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
+        the value of "children" must be logically consistent with "type_of_node":
+        - "leaf" nodes must have no children (empty list)
+        - "not" nodes  must have one child (list with one entry)
+        - "and" nodes must have two children (list with two entries)
+        - "or" nodes must have two children (list with two entries)
+
+    Here is an example of a valid JSON Extended_Filter_Rule representation:
+
+        {
+            "type_of_node": "And",
+            "filter_rule_name": "",
+            "required_params": {},
+            "children": [
+                {
+                "type_of_node": "NOT",
+                "filter_rule_name": "",
+                "required_params": {},
+                "children": [
+                    {
+                    "type_of_node": "leaf",
+                    "filter_rule_name": "filter_activity_done_different_resources",
+                    "required_params": {"activity": "some_activity", "keep_violations": true},
+                    "children": []
+                    }
+                ]
+                },
+                {
+                "type_of_node": "leAF",
+                "filter_rule_name": "filter_four_eyes_principle",
+                "required_params": {"activity1": "some_activity", "activity2": "another_activity",
+                    "keep_violations": false},
+                "children": []
+                }
+            ]
+        }
+    """
+
+    _check_filter_id(filter_id)
+    if globalstate.list_of_user_filters[filter_id] is None:
+        raise HTTPException(
+            status_code=400, detail=f"There is currently no filter stored at " f"index {filter_id}."
+        )
+    else:
+        return globalstate.list_of_user_filters[filter_id]
+
+
+@router.post("/store-new-user-filter", status_code=201)
+def add_user_filter_to_list(efr: Extended_Filter_Rule, request: Request):
+    """
+    this route can be called with an Extended_Filter_Rule parameter. If it is well-formed and the
+    list_of_user_filters still has room (less than five entries currently), the Extended_Filter_Rule
+    will get saved.
+
+    The required parameters as well as available filter rule names can be seen by the frontend by
+    first calling the GET /api/filter-rule/overview-of-all-rules ENDPOINT. The filter rule names
+    are the keys of that object on the highest level.
+
+    An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
+    the full tree/filter is represented by the root node. Each node must have a key
+    - "type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
+    - "filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
+        nodes; or for leafs must be the exact name of a filter function which is included
+        in our overview object
+    - "required_params" , which is a dict/ mapping of the required parameters and their values
+        (must be empty for non-leafs!)
+    - "children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
+        the value of "children" must be logically consistent with "type_of_node":
+        - "leaf" nodes must have no children (empty list)
+        - "not" nodes  must have one child (list with one entry)
+        - "and" nodes must have two children (list with two entries)
+        - "or" nodes must have two children (list with two entries)
+
+    Here is an example of a valid JSON Extended_Filter_Rule representation:
+
+        {
+            "type_of_node": "And",
+            "filter_rule_name": "",
+            "required_params": {},
+            "children": [
+                {
+                "type_of_node": "NOT",
+                "filter_rule_name": "",
+                "required_params": {},
+                "children": [
+                    {
+                    "type_of_node": "leaf",
+                    "filter_rule_name": "filter_activity_done_different_resources",
+                    "required_params": {"activity": "some_activity", "keep_violations": true},
+                    "children": []
+                    }
+                ]
+                },
+                {
+                "type_of_node": "leAF",
+                "filter_rule_name": "filter_four_eyes_principle",
+                "required_params": {"activity1": "some_activity", "activity2": "another_activity",
+                    "keep_violations": false},
+                "children": []
+                }
+            ]
+        }
+    """
+
+    index = _find_first_None(globalstate.list_of_user_filters)
+    if index == -1:
+        raise HTTPException(
+            status_code=400,
+            detail="Only five filters can be saved at a time, " "please delete an old one first.",
+        )
+    else:
+        try:
+            efr.are_leaf_filter_rules_unique()
+        except ValueError as ve:
+            raise HTTPException(status_code=400, detail=f"Filter rule is not well-formed: {ve}")
+        globalstate.list_of_user_filters[index] = efr
+        location = str(request.url_for("get_user_filter", filter_id=index))
+
+        return JSONResponse(content={"id": index}, headers={"Location": location}, status_code=201)
+
+
+@router.get("/list-of-user-filters")
+def get_list_of_user_filters():
+    """
+    Returns the currently saved list of user filters of the Extended_Filter_Rule type.
+    Contains NULL Values for every spot in the 5-entry list that is currently empty.
+
+    An Extended_Filter_Rule object is a recursive data structure and basically a tree node, where
+    the full tree/filter is represented by the root node. Each node must have a key
+    - "type_of_node" in {"leaf", "not", "and", "or"} (case-insensitive, "leaf"=="LeAf"=="LEAF")
+    - "filter_rule_name" , a string that is either "" (empty string) for non-leaf Filter_Rule
+        nodes; or for leafs must be the exact name of a filter function which is included
+        in our overview object
+    - "required_params" , which is a dict/ mapping of the required parameters and their values
+        (must be empty for non-leafs!)
+    - "children" , which must be a list/JSON array of Extended_Filter_Rule objects. Note that
+        the value of "children" must be logically consistent with "type_of_node":
+        - "leaf" nodes must have no children (empty list)
+        - "not" nodes  must have one child (list with one entry)
+        - "and" nodes must have two children (list with two entries)
+        - "or" nodes must have two children (list with two entries)
+
+    Here is an example of a valid JSON Extended_Filter_Rule representation:
+
+        {
+            "type_of_node": "And",
+            "filter_rule_name": "",
+            "required_params": {},
+            "children": [
+                {
+                "type_of_node": "NOT",
+                "filter_rule_name": "",
+                "required_params": {},
+                "children": [
+                    {
+                    "type_of_node": "leaf",
+                    "filter_rule_name": "filter_activity_done_different_resources",
+                    "required_params": {"activity": "some_activity", "keep_violations": true},
+                    "children": []
+                    }
+                ]
+                },
+                {
+                "type_of_node": "leAF",
+                "filter_rule_name": "filter_four_eyes_principle",
+                "required_params": {"activity1": "some_activity", "activity2": "another_activity",
+                    "keep_violations": false},
+                "children": []
+                }
+            ]
+        }
+    """
+
+    return globalstate.list_of_user_filters
+
+
+@router.delete("/user-filter/{filter_id}", status_code=204)
+def delete_user_filter(filter_id: int):
+    """
+    deletes user_filter with index filter_id from our list_of_user_filters. The list can store
+    five entries at max, and the filter_id is the index of the filter in the list, if existent.
+    """
+    _check_filter_id(filter_id)
+    if globalstate.list_of_user_filters[filter_id] is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No need to delete filter with index "
+            f"{filter_id}, the entry for this index is already empty!",
+        )
+    else:
+        globalstate.list_of_user_filters[filter_id] = None
+
+
+@router.put("/replace-currently-active-with-stored-filter/{filter_id}", status_code=204)
+def swap_currently_active(filter_id: int):
+    """
+    this route replaces the current active filter with the one stored in our list_of_user_filters
+    at index filter_id, provided filter_id is a valid, non-empty index.
+    """
+    _check_filter_id(filter_id)
+    if globalstate.list_of_user_filters[filter_id] is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Cant replace currently active filter since "
+            f"there is no filter stored at index {filter_id}.",
+        )
+    else:
+        update_currently_active(globalstate.list_of_user_filters[filter_id].model_dump())
