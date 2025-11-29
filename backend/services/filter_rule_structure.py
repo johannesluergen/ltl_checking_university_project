@@ -219,7 +219,7 @@ class Extended_Filter_Rule(Filter_Rule):
                 elif expected_type == "datetime_str":
                     # the param should be a string but of strict format: 2010-01-01 00:00:00
                     try:
-                        datetime.strptime(self.required_params[key], "%Y-%m-%d %H:%M:%S")
+                        datetime.strptime(str(self.required_params[key]), "%Y-%m-%d %H:%M:%S")
                     except ValueError:
                         raise ValueError(
                             f"Datetime strings must follow format YYYY-MM-DD HH:MM:SS, not: "
