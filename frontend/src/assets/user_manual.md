@@ -52,6 +52,7 @@ The frontend immediately calls `GET /api/evaluate/` once mapping succeeds. The i
 
 ![Default Evaluation](images/evaluation-default.png)
 
+<<<<<<< Updated upstream
 Evaluation steps performed server-side:
 
 1. Validate that both the log and mapping exist.
@@ -60,7 +61,15 @@ Evaluation steps performed server-side:
 4. Apply the placeholder rule: even-numbered cases are SAT (green) and odd-numbered cases are NSAT (red).
 5. Return `{case_id, "Satisfied?"}` pairs to the frontend.
 
+<<<<<<< Updated upstream
 The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state. You can open the sidebar at any time to access the User manual or change the log.
+=======
+The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state.
+=======
+The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state. You can open the sidebar at any time to access the User manual or change the log. Remember that after uploading a new log, your previous work will be lost.
+
+> > > > > > > Stashed changes
+> > > > > > > Stashed changes
 
 ![Sidebar](images/sidebar.png)
 
@@ -68,18 +77,38 @@ The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rul
 
 You can compose filters by selecting a rule, filling parameters, and choosing logical operators.
 
+<<<<<<< Updated upstream
 ![Filter Selection](images/filter-selection.png)
 ![Filter Apply](images/filter-apply.png)
+=======
+<<<<<<< Updated upstream
+
+- `GET /api/eventlog/preview?file=PATH` – returns up to 50 cases with ordered activities.
+- # `GET /api/eventlog/plain_event_log` – dumps the entire in-memory log as JSON.
+  ![Filter Selection](images/filter-selection.png)
+  > > > > > > > Stashed changes
 
 1. Pick a rule and hover to see its parameter hints.
 2. Click **Apply** to see SAT/NSAT cases.
 3. Use the **+** button to add more rules and set AND/OR/NOT operators between them.
 
+<<<<<<< Updated upstream
 ![Saved Filters](images/saved-filter.png)
 After applying a filter you can click **Save filter** to store it. Open **Choose saved filter** to reuse any of the five slots.
 
 ![Export](images/export.png)
 Hover the **Export** button to choose SAT or NSAT export. You can re-upload exported files and continue filtering on them.
+=======
+![Filter Apply](images/filter-apply.png)
+
+After applying a filter you can click **Save filter** to store it. Open **Choose saved filter** to reuse any of the five slots.
+![Saved Filters](images/saved-filter.png)
+
+Hover over the **Export** button to choose SAT or NSAT export. You can re-upload exported files and continue filtering on them.
+![Export](images/export.png)
+
+> > > > > > > Stashed changes
+> > > > > > > Stashed changes
 
 ## 6. Troubleshooting
 
@@ -93,4 +122,4 @@ Hover the **Export** button to choose SAT or NSAT export. You can re-upload expo
 
 ---
 
-Last updated: 2025-11-16
+Last updated: 2025-11-30
