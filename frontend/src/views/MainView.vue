@@ -115,7 +115,6 @@ async function handleMapped({ mapping: mappedMapping, file: mappedFile }) {
   mapping.value = mappedMapping
   file.value = mappedFile
   await loadEvaluation()
-  await loadCurrentFilter()
 }
 
 function handleUploaded(payload) {
@@ -123,6 +122,7 @@ function handleUploaded(payload) {
   fileType.value = payload.file_type
   columns.value = payload.columns || []
   step.value = 'map'
+  currentFilter.value = null
 }
 
 async function onApplyFilter(payload) {
