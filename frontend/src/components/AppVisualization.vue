@@ -1,7 +1,7 @@
 <template>
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
-    <Button label="Save filter" class="Saving-Button" />
+    <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <Button label="Export" class="Export-Button" />
       <div v-if="showExportMenu" class="export-menu">
@@ -614,7 +614,7 @@ input {
   height: 50px;
 
   margin-left: 50px;
-  margin-top: 2.5%;
+  margin-top: 30%;
 
   font-size: 120%;
   font-weight: 600;
