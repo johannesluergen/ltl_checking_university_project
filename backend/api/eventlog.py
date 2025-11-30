@@ -485,6 +485,8 @@ def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
     """
     label = "SAT" if result.lower() == "sat" else "NSAT"
     case_ids = set(_case_ids_for_label(label))
+    if not case_ids:
+        raise HTTPException(status_code=400, detail=f"No {label} cases available to export")
     mapping = globalstate.log_column_mapping
     case_col = mapping.get("case_id")
     activity_col = mapping.get("activity")
