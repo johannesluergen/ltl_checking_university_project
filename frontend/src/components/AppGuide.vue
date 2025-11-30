@@ -6,8 +6,8 @@
     :style="{ width: '50vw', height: '80vh' }"
     appendTo="body"
   >
-    <div class="format-markdown">
-      {{ guideText }}
+    <div class="markdown-wrapper">
+      <div class="markdown-body" v-html="guideHtml"></div>
     </div>
   </Dialog>
 </template>
@@ -16,8 +16,11 @@
 import { defineProps, computed } from 'vue'
 import Dialog from 'primevue/dialog'
 import guideText from '@/assets/user_manual.md?raw'
-
-console.log(guideText)
+// Resolve bundled image URLs for markdown references
+const imageMap = import.meta.glob('/src/assets/images/*', {
+  eager: true,
+  as: 'url',
+})
 
 const props = defineProps({
   guideVisible: Boolean,
@@ -29,6 +32,34 @@ const visible = computed({
   get: () => props.guideVisible,
   set: (value) => emit('update:guideVisible', value),
 })
+
+function renderMarkdown(md) {
+  if (!md) return ''
+  let html = md.replace(/\r\n/g, '\n')
+  // headings
+  html = html.replace(/^### (.*)$/gm, '<h3>$1</h3>')
+  html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>')
+  html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>')
+  // bold / italic / inline code
+  html = html.replace(new RegExp('\\*\\*(.+?)\\*\\*', 'g'), '<strong>$1</strong>')
+  html = html.replace(new RegExp('\\*(.+?)\\*', 'g'), '<em>$1</em>')
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
+  // images with asset resolution
+  html = html.replace(/!\[(.*?)\]\((.*?)\)/g, (_, alt, src) => {
+    const cleaned = src.replace(/^\.?\//, '')
+    const key = `/src/assets/${cleaned}`
+    const resolved = imageMap[key] || src
+    return `<img alt="${alt}" src="${resolved}" />`
+  })
+  // links
+  html = html.replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+  // line breaks and paragraphs
+  html = html.replace(/\n{2,}/g, '</p><p>')
+  html = `<p>${html.replace(/\n/g, '<br/>')}</p>`
+  return html
+}
+
+const guideHtml = computed(() => renderMarkdown(guideText))
 </script>
 
 <style scoped>
@@ -45,15 +76,25 @@ const visible = computed({
   padding: 1rem 2rem;
 }
 
-.format-markdown {
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: break-word;
-  overflow-x: hidden;
+.markdown-wrapper {
   overflow-y: auto;
   max-height: 100%;
-  font-family: monospace;
+  padding-right: 0.5rem;
+}
+.markdown-body {
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+.markdown-wrapper :deep(img) {
+  max-width: 100%;
+  max-height: 525px;
+  height: auto;
+  width: auto;
+  display: block;
+  margin: 1rem 0;
+  object-fit: contain;
+}
+.format-markdown a {
+  color: #2563eb;
 }
 </style>
