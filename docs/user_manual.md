@@ -1,6 +1,6 @@
 # Event Log Toolkit – User Manual
 
-This guide walks you through the complete flow: launching the stack, uploading a log, mapping columns, and reviewing evaluation results.
+This guide walks you through the complete flow: launching the stack, opening the UI, uploading a log, mapping columns, filtering, and exporting results.
 
 ## 1. Getting Started
 1. Launch the backend: `uvicorn backend.main:app --reload`.
@@ -9,10 +9,12 @@ This guide walks you through the complete flow: launching the stack, uploading a
 
 ![Landing Page](images/landing-page.png)
 
+On the landing page you can open the **User manual** or **Upload Event-Log**.
+
 ## 2. Uploading an Event Log
 1. Click **Upload Event-Log** (or **Change Event-Log** in the sidebar).
-2. Drag & drop a `.csv` or `.xes` file, or click to browse.
-3. The dropzone switches to an uploading state until the backend responds.
+2. Drag & drop a `.csv` or `.xes` file, or click to browse. Make sure the file is `.csv` or `.xes`.
+3. The dropzone switches to an uploading state until the backend responds. Large files may take longer.
 
 ![Upload Dialog](images/upload-dialog.png)
 ![Uploading State](images/uploading-wait.png)
@@ -37,12 +39,12 @@ After a successful upload the app switches to the mapping screen. Select the sou
 
 ![Mapping View](images/mapping-view.png)
 
-A toast appears when the mapping is accepted and the UI proceeds to evaluation.
+A toast appears when the mapping is accepted and the UI proceeds to evaluation. If you re-upload a log, previous filter operations cannot be reused—you will need to reapply filters on the new log.
 
 ## 4. Evaluation Results
-The frontend immediately calls `GET /api/evaluate/` once mapping succeeds. While the backend works you see a waiting panel.
+The frontend immediately calls `GET /api/evaluate/` once mapping succeeds. The initial view shows all cases satisfied (default placeholder rule).
 
-![Evaluation Waiting](images/evaluation-wait.png)
+![Default Evaluation](images/evaluation-default.png)
 
 Evaluation steps performed server-side:
 1. Validate that both the log and mapping exist.
@@ -51,14 +53,25 @@ Evaluation steps performed server-side:
 4. Apply the placeholder rule: even-numbered cases are SAT (green) and odd-numbered cases are NSAT (red).
 5. Return `{case_id, "Satisfied?"}` pairs to the frontend.
 
-The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state.
+The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state. You can open the sidebar at any time to access the User manual or change the log.
 
-![Evaluation Results](images/evaluation-results.png)
+![Sidebar](images/sidebar.png)
 
-## 5. Preview and Plain Log Endpoints
-Two helper endpoints remain available for manual inspection:
-- `GET /api/eventlog/preview?file=PATH` – returns up to 50 cases with ordered activities.
-- `GET /api/eventlog/plain_event_log` – dumps the entire in-memory log as JSON.
+## 5. Filtering
+You can compose filters by selecting a rule, filling parameters, and choosing logical operators.
+
+![Filter Selection](images/filter-selection.png)
+![Filter Apply](images/filter-apply.png)
+
+1. Pick a rule and hover to see its parameter hints.
+2. Click **Apply** to see SAT/NSAT cases.
+3. Use the **+** button to add more rules and set AND/OR/NOT operators between them.
+
+![Saved Filters](images/saved-filter.png)
+After applying a filter you can click **Save filter** to store it. Open **Choose saved filter** to reuse any of the five slots.
+
+![Export](images/export.png)
+Hover the **Export** button to choose SAT or NSAT export. You can re-upload exported files and continue filtering on them.
 
 ## 6. Troubleshooting
 | Issue | Cause | Resolution |
@@ -68,9 +81,6 @@ Two helper endpoints remain available for manual inspection:
 | `Mapped columns not found` | Chosen column is absent in the stored DataFrame | Re-upload, double-check column names, or inspect `/eventlog/plain_event_log` |
 | `Network error while fetching evaluation` | Backend still processing or unreachable | Ensure the backend is running and retry |
 | `There is no internal event log to filter on` | Server restarted after upload | Upload and map a log again |
-
-## 7. Extending the Rule Logic
-`backend/api/evaluate.py` currently filters even-numbered cases. Replace `stupidFiltering` (or build new helpers) with your actual LTL/PM4Py constraints while keeping the function signature, so the frontend contract remains valid.
 
 ---
 Last updated: 2025-11-16
