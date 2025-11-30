@@ -1,21 +1,216 @@
 <template>
-  <div class="visualize">
-    <h2>Evaluation results</h2>
-    <p class="sub">Default rule: even cases satisfy the rule (green), odd cases do not (red).</p>
-    <p v-if="props.error" class="error">{{ props.error }}</p>
-    <div v-else-if="props.loading" class="empty">Please wait, traces will appear shortly.</div>
-    <div v-else-if="props.cases.length" class="cases">
-      <div v-for="entry in props.cases" :key="entryKey(entry)" class="case-card">
-        <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-        <div class="status" :class="statusClass(entry)">{{ statusLabel(entry) }}</div>
+  <div class="header-bar">
+    <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
+    <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
+    <Button label="Export" class="Export-Button" />
+  </div>
+
+  <!-- Filter Box -->
+  <div class="evaluation_Window">
+    <div class="scrollcontainer" id="FilterBox">
+      <div class="BoxName">Filter</div>
+
+      <div class="scrollcontent" id="FilterApplication">
+        <!-- FILTER FIELDS LOOP -->
+        <div
+          v-for="(field, index) in fields"
+          :key="index"
+          class="FilterSelection"
+          style="margin-bottom: 10px"
+        >
+          <!-- DROPDOWN and REMOVE BUTTON -->
+          <div class="field-row">
+            <select v-model="field.value" @change="onRuleChange(field)">
+              <option disabled value="">Select...</option>
+              <option
+                v-for="(rule, name) in rules"
+                :key="name"
+                :value="name"
+                :title="rule.description"
+                :disabled="isRuleDisabled(name, index)"
+                :class="{ 'disabled-option': isRuleDisabled(name, index) }"
+              >
+                {{ name }}
+              </option>
+            </select>
+
+            <Button
+              v-if="fields.length > 1"
+              icon="pi pi-times"
+              class="RemoveButton"
+              @click="removeField(index)"
+            />
+          </div>
+
+          <!-- PARAMETER-BLOCK -->
+          <div v-if="field.value && rules[field.value]?.required_params_types" class="param-block">
+            <div
+              v-for="(paramType, paramName) in rules[field.value].required_params_types"
+              :key="paramName"
+              class="param-row"
+            >
+              <label class="param-label">{{ paramName }}</label>
+
+              <!-- BOOL -->
+              <template v-if="getParamInputType(paramType, paramName) === 'boolean'">
+                <select v-model="field.params[paramName]" class="param-select">
+                  <option :value="true">true</option>
+                  <option :value="false">false</option>
+                </select>
+              </template>
+
+              <!-- FIRST/LAST -->
+              <template v-else-if="getParamInputType(paramType, paramName) === 'first_last'">
+                <select v-model="field.params[paramName]" class="param-select">
+                  <option value="first">first</option>
+                  <option value="last">last</option>
+                </select>
+              </template>
+
+              <!-- TEXT INPUT -->
+              <template v-else>
+                <input
+                  type="text"
+                  class="param-input"
+                  v-model="field.params[paramName]"
+                  :placeholder="String(paramType)"
+                />
+              </template>
+            </div>
+          </div>
+
+          <!-- AND / OR / NOT OPERATOR FOR ALL BUT LAST FIELD -->
+          <div v-if="index < fields.length - 1" class="options">
+            <Button
+              :class="{ selected: operators[index] === 'AND' }"
+              @click="setOperator(index, 'AND')"
+              label="AND"
+              class="FilterButton"
+            />
+            <Button
+              :class="{ selected: operators[index] === 'OR' }"
+              @click="setOperator(index, 'OR')"
+              label="OR"
+              class="FilterButton"
+            />
+            <Button
+              :class="{ selected: operators[index] === 'NOT' }"
+              @click="setOperator(index, 'NOT')"
+              label="NOT"
+              class="FilterButton"
+            />
+          </div>
+        </div>
+        <!-- END v-for -->
+
+        <!-- SAVED FILTER -->
+        <Button
+          label="Choose saved filter"
+          class="FilterButton"
+          style="margin-bottom: 10px; width: 100%"
+          @click="openSavedFiltersDialog"
+        />
+
+        <!-- ADD FIELD -->
+        <Button
+          label="+"
+          @click="addFieldPair"
+          :disabled="fields.length >= MAX_FIELDS"
+          class="AddButton"
+        />
+
+        <!-- APPLY -->
+        <Button label="Apply" @click="apply" class="ApplyButton" />
+      </div>
+      <!-- /FilterApplication -->
+    </div>
+    <!-- /FilterBox -->
+
+    <!-- SAT-Box -->
+    <div class="scrollcontainer">
+      <div class="BoxName">SAT ({{ satCases.length }})</div>
+      <div class="scrollcontent">
+        <div v-if="props.error" class="error">{{ props.error }}</div>
+        <div v-else-if="props.loading" class="empty">Please wait, cases will appear shortly.</div>
+        <div v-else-if="satCases.length === 0" class="empty">
+          No cases satisfy the current rule yet.
+        </div>
+        <div v-else class="cases">
+          <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
+            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+          </div>
+        </div>
       </div>
     </div>
-    <div v-else class="empty">No cases satisfy the current rule yet.</div>
+
+    <!-- NSAT-Box -->
+    <div class="scrollcontainer">
+      <div class="BoxName">NSAT ({{ nsatCases.length }})</div>
+      <div class="scrollcontent">
+        <div v-if="props.error" class="error">{{ props.error }}</div>
+        <div v-else-if="props.loading" class="empty">Please wait, cases will appear shortly.</div>
+        <div v-else-if="nsatCases.length === 0" class="empty">
+          No cases dissatisfy the current rule yet.
+        </div>
+        <div v-else class="cases">
+          <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
+            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
+  <!-- /evaluation_Window -->
+
+  <!-- Saved Filters Dialog -->
+  <Dialog
+    v-model:visible="savedFilterDialogVisible"
+    header="Choose saved filter"
+    :modal="true"
+    :closable="true"
+    :style="{ width: '400px' }"
+  >
+    <div v-if="savedFilters.every((f) => !f)" class="empty">No saved filters found.</div>
+    <div v-else class="saved-filters-list">
+      <div v-for="(filter, index) in savedFilters" :key="index" class="saved-filter-item">
+        <div v-if="filter">
+          <div class="saved-filter-title">Slot {{ index }}:</div>
+          <div class="saved-filter-desc">
+            {{ describeFilterNode(filter) }}
+          </div>
+
+          <div class="saved-filter-actions">
+            <Button label="Use" class="FilterButton" @click="useSavedFilter(index)" />
+            <Button
+              label="Delete"
+              class="FilterButton"
+              severity="danger"
+              @click="deleteSavedFilter(index)"
+            />
+          </div>
+        </div>
+
+        <div v-else class="saved-filter-empty">Slot {{ index }}: (empty)</div>
+      </div>
+    </div>
+  </Dialog>
 </template>
 
 <script setup>
-import { defineProps, computed } from 'vue'
+import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
+import { defineProps, computed, ref, onMounted, defineEmits } from 'vue'
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+
+const fields = ref([{ value: '', params: {} }])
+const operators = ref([])
+const MAX_FIELDS = 15
+const rules = ref({})
+const savedFilters = ref([])
+const savedFilterDialogVisible = ref(false)
+
+const emit = defineEmits(['applyFilter'])
 
 const props = defineProps({
   file: String,
@@ -23,9 +218,26 @@ const props = defineProps({
   cases: Array,
   error: String,
   loading: Boolean,
+  currentFilter: Object,
 })
 
-const caseKey = computed(() => props.mapping?.caseId || 'case_id')
+const caseKey = computed(() => {
+  return props.mapping?.caseId || 'case_id'
+})
+
+function setOperator(index, op) {
+  const current = operators.value[index]
+  operators.value[index] = current === op ? '' : op
+}
+
+function getParamInputType(paramType) {
+  const typeStr = String(paramType).toLowerCase().trim()
+
+  if (isBoolType(paramType)) return 'boolean'
+  if (typeStr.includes('first_or_last')) return 'first_last'
+
+  return 'text'
+}
 
 function resolveCaseId(entry) {
   return (
@@ -41,66 +253,561 @@ function statusValue(entry) {
   return entry['Satisfied?'] || entry.satisfied || entry.status || ''
 }
 
-function statusClass(entry) {
-  return statusValue(entry) === 'SAT' ? 'sat' : 'nsat'
-}
+const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
-function statusLabel(entry) {
-  return statusValue(entry) === 'SAT' ? 'Green (SAT)' : 'Red (NSAT)'
-}
+const nsatCases = computed(() =>
+  (props.cases || []).filter((entry) => statusValue(entry) !== 'SAT')
+)
 
 function entryKey(entry) {
   return `${resolveCaseId(entry)}-${statusValue(entry)}`
 }
+
+function addFieldPair() {
+  if (fields.value.length < MAX_FIELDS) {
+    fields.value.push({ value: '', params: {} })
+  }
+  if (fields.value.length > 1) {
+    operators.value.push('AND')
+  }
+}
+
+onMounted(async () => {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/overview-of-all-rules`)
+    rules.value = await resp.json()
+  } catch (err) {
+    console.error('Failed to load filter rules.', err)
+  }
+})
+
+function onRuleChange(field) {
+  field.params = {}
+}
+
+function isBoolType(t) {
+  if (!t) return false
+  const s = String(t).toLowerCase()
+  return s.includes('bool')
+}
+
+function apply() {
+  const nonEmptyFields = fields.value.filter((f) => f.value)
+
+  const payload = {
+    conditions: nonEmptyFields.map((f) => ({
+      ruleName: f.value,
+      params: normalizeParamsForRule(f.value, f.params || {}),
+    })),
+    operators: operators.value.slice(0, nonEmptyFields.length - 1),
+  }
+
+  emit('applyFilter', payload)
+}
+
+// Current filter label
+function describeParams(params) {
+  const entries = Object.entries(params || {})
+  if (!entries.length) return ''
+  const asText = entries.map(([k, v]) => `${k}=${String(v)}`).join(', ')
+  return ` [${asText}]`
+}
+
+function describeFilterNode(node) {
+  if (!node || typeof node !== 'object') return ''
+
+  const type = String(node.type_of_node || '').toLowerCase()
+
+  if (type === 'leaf') {
+    if (!node.filter_rule_name) return 'Leaf'
+    return `${node.filter_rule_name}${describeParams(node.required_params)}`
+  }
+
+  if (type === 'not') {
+    const child = node.children?.[0]
+    return `NOT (${describeFilterNode(child)})`
+  }
+
+  if (type === 'and' || type === 'or') {
+    const left = node.children?.[0]
+    const right = node.children?.[1]
+    const op = type.toUpperCase()
+    return `(${describeFilterNode(left)} ${op} ${describeFilterNode(right)})`
+  }
+
+  return ''
+}
+
+const currentFilterLabel = computed(() => {
+  if (!props.currentFilter) return 'Default filter'
+  const desc = describeFilterNode(props.currentFilter)
+  return desc || 'Default filter'
+})
+
+// Helper to hand over parameters (e.g. posted -> ["posted"])
+function normalizeParamsForRule(ruleName, params) {
+  const ruleDef = rules.value?.[ruleName]
+  if (!ruleDef || !ruleDef.required_params_types) return params
+
+  const normalized = { ...params }
+
+  for (const [paramName, value] of Object.entries(params || {})) {
+    const paramType = ruleDef.required_params_types[paramName]
+    const typeStr = String(paramType).toLowerCase().trim()
+
+    if (typeStr.includes('list_or_set_of_str')) {
+      if (Array.isArray(value)) continue
+
+      if (typeof value === 'string') {
+        normalized[paramName] = value
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0)
+      }
+    }
+  }
+
+  return normalized
+}
+
+// Disable already selected rules in other fields
+function isRuleDisabled(ruleName, currentIndex) {
+  const usedInOtherFields = fields.value
+    .map((f, i) => (i !== currentIndex ? f.value : null))
+    .filter((v) => !!v)
+
+  return usedInOtherFields.includes(ruleName)
+}
+
+// Function to remove a field
+function removeField(index) {
+  fields.value.splice(index, 1)
+
+  if (index > 0) {
+    operators.value.splice(index - 1, 1)
+  } else {
+    operators.value.shift()
+  }
+}
+
+// Function to save the current filter
+async function saveFilter() {
+  try {
+    const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
+    const activeFilter = await activeResp.json()
+
+    const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(activeFilter),
+    })
+
+    if (!saveResp.ok) {
+      const err = await saveResp.json()
+      console.error('Failed to save filter:', err)
+      return
+    }
+
+    const data = await saveResp.json()
+    console.log('Filter saved with id', data.id)
+  } catch (e) {
+    console.error('Error saving filter', e)
+  }
+}
+
+// Functions for saved filters dialog
+async function openSavedFiltersDialog() {
+  savedFilterDialogVisible.value = true
+  await loadSavedFilters()
+}
+
+async function loadSavedFilters() {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/list-of-user-filters`)
+    const data = await resp.json()
+    savedFilters.value = data
+  } catch (e) {
+    console.error('Failed to load saved filters', e)
+  }
+}
+
+async function useSavedFilter(index) {
+  try {
+    const resp = await fetch(
+      `${API_BASE}/filter-rule/replace-currently-active-with-stored-filter/${index}`,
+      { method: 'PUT' }
+    )
+
+    if (!resp.ok) {
+      const e = await resp.json()
+      console.error('Failed to replace active filter:', e)
+      return
+    }
+
+    emit('applyFilter', null)
+    savedFilterDialogVisible.value = false
+  } catch (e) {
+    console.error('Error using saved filter', e)
+  }
+}
+
+async function deleteSavedFilter(index) {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
+      method: 'DELETE',
+    })
+
+    if (!resp.ok) {
+      const e = await resp.json()
+      console.error('Failed to delete filter:', e)
+      return
+    }
+
+    savedFilters.value[index] = null
+  } catch (e) {
+    console.error('Error deleting saved filter', e)
+  }
+}
 </script>
 
 <style scoped>
+input {
+  width: 30%;
+  min-width: 120px;
+  height: 30px;
+
+  margin: 0% 5% 1% 5%;
+  text-align: center;
+  padding: 2.5%;
+
+  background-color: white;
+  border-radius: 5px;
+  color: black;
+}
+
+.FilterButton,
+.AddButton {
+  background: rgba(0, 0, 0, 0.2);
+  border: 2px solid black;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: black;
+  font-weight: 500;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+::placeholder {
+  font-weight: bold;
+  opacity: 0.6;
+}
+
+#FilterInputsDiv {
+  display: block;
+  justify-content: center;
+  align-items: center;
+}
+
+.BoxName {
+  padding: 16px;
+  font-size: 20px;
+  font-weight: 600;
+  text-align: center;
+
+  background: linear-gradient(90deg, #000000, #1a1a1a);
+  color: white;
+
+  border-bottom: 1px solid #e2e2e2;
+
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.Filtering {
+  position: sticky;
+  float: left;
+
+  margin-left: 90px;
+  margin-top: 2.5%;
+
+  color: black;
+  font-size: 20px;
+}
+.Saving-Button {
+  text-align: center;
+
+  width: 10%;
+  min-width: 10px;
+  height: 50px;
+
+  margin-top: 3%;
+
+  font-size: 120%;
+  font-weight: 600;
+
+  border: none;
+  border-radius: 18px;
+
+  color: #0f172a;
+  background: linear-gradient(135deg, #22d37a, #16b864);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  letter-spacing: 0.4px;
+}
+
+.Export-Button {
+  float: right;
+  text-align: center;
+
+  width: 10%;
+  min-width: 100px;
+  height: 50px;
+
+  margin-left: 50px;
+  margin-top: 2.5%;
+
+  font-size: 120%;
+  font-weight: 600;
+
+  border: none;
+  border-radius: 18px;
+
+  color: #0f172a;
+  background: linear-gradient(135deg, #22d37a, #16b864);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  letter-spacing: 0.4px;
+}
+
+.ApplyButton {
+  background: linear-gradient(135deg, #22d37a, #16b864);
+  color: #0f172a;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 22px;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  letter-spacing: 0.4px;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  margin: 0 40px;
+}
+
+.evaluation_Window {
+  display: flex;
+  width: 100%;
+  max-width: 1200px;
+
+  margin: 40px auto 0;
+  padding: 0 40px;
+  box-sizing: border-box;
+
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
+  overflow: hidden;
+}
+
+.scrollcontainer {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 200px;
+
+  height: 70vh;
+  max-height: 750px;
+  flex: 1;
+  margin: 0;
+
+  border: 2px solid black;
+  border-radius: 10px;
+
+  color: black;
+  background-color: white;
+  overflow: hidden;
+}
+
+.scrollcontent {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px 12px;
+}
+
+.scrollcontent::-webkit-scrollbar {
+  width: 10px;
+}
+
+.scrollcontent::-webkit-scrollbar-thumb {
+  background: #c9c9c9;
+  border-radius: 10px;
+}
+
+.scrollcontent::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+#FilterApplication {
+  max-height: 750px;
+}
+
+#FilterBox {
+  width: 30%;
+  min-width: 200px;
+  max-width: 300px;
+  align-items: stretch;
+  gap: 0px;
+  overflow: auto;
+}
+
+.scrollcontainer .p {
+  position: sticky;
+}
+
+.evaluation_Window .div .label {
+  text-align: center;
+}
+
 .visualize {
   max-width: 900px;
   margin: 30px auto;
   color: black;
 }
+
 h2 {
   margin-bottom: 6px;
 }
+
 .sub {
   margin: 0 0 16px;
   color: #555;
 }
+
 .cases {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+
 .case-card {
   border: 1px solid #e5e7eb;
   border-radius: 10px;
   padding: 12px;
   background: #fff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
+
 .case-header {
   font-weight: 600;
+  margin-bottom: 8px;
 }
-.status {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-weight: 600;
-  font-size: 13px;
-  color: #fff;
+
+.activities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.status.sat {
-  background: #16a34a;
+
+.activity {
+  background: #eef2ff;
+  color: #1f2937;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
 }
-.status.nsat {
-  background: #dc2626;
-}
+
 .error {
   color: #b91c1c;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  max-height: 120px;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 330px;
 }
+
 .empty {
   color: #6b7280;
+}
+
+.FilterButton.selected,
+button.FilterButton.selected {
+  background: rgba(0, 0, 0, 0.35) !important;
+  border-color: black !important;
+  color: black !important;
+}
+
+.FilterButton:hover,
+.AddButton:hover,
+.ApplyButton:hover {
+  background-color: #e2e8f0 !important;
+  transform: translateY(-1px);
+  border-color: black;
+}
+
+#FilterApplication > select {
+  width: 75%;
+  margin-left: 2.5%;
+  box-sizing: border-box;
+  height: 30px;
+}
+
+.disabled-option {
+  color: #9ca3af;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-row select {
+  width: 100% !important;
+  flex: 1;
+  height: 30px;
+}
+
+.RemoveButton {
+  background: transparent !important;
+  border: none !important;
+  color: #dc2626 !important;
+  padding: 0 4px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.RemoveButton:hover {
+  color: #b91c1c !important;
+  transform: scale(1.1);
+}
+
+.param-select {
+  height: 30px;
+  margin-left: 2.5%;
+}
+
+.scrollcontainer::-webkit-scrollbar,
+.scrollcontent::-webkit-scrollbar {
+  width: 10px;
+}
+
+.scrollcontainer::-webkit-scrollbar-thumb,
+.scrollcontent::-webkit-scrollbar-thumb {
+  background: #c9c9c9;
+  border-radius: 10px;
+}
+
+.scrollcontainer::-webkit-scrollbar-thumb:hover,
+.scrollcontent::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
 }
 </style>

@@ -17,6 +17,8 @@
     :cases="cases"
     :error="error"
     :loading="loading"
+    :currentFilter="currentFilter"
+    @applyFilter="onApplyFilter"
   />
 </template>
 
@@ -36,6 +38,7 @@ const step = ref('map')
 const error = ref('')
 const cases = ref([])
 const loading = ref(false)
+const currentFilter = ref(null)
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
@@ -119,6 +122,133 @@ function handleUploaded(payload) {
   fileType.value = payload.file_type
   columns.value = payload.columns || []
   step.value = 'map'
+  currentFilter.value = null
+}
+
+async function onApplyFilter(payload) {
+  try {
+    loading.value = true
+    error.value = ''
+
+    // Edge Case if filter comes from saved filter
+    if (!payload) {
+      await loadCurrentFilter()
+      await loadEvaluation()
+      return
+    }
+
+    const extendedRule = buildExtendedFilterRuleFromPayload(payload)
+    if (!extendedRule) {
+      error.value = 'No filter conditions specified.'
+      await loadEvaluation()
+      return
+    }
+
+    const resp = await fetch(`${API_BASE}/filter-rule/currently-active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(extendedRule),
+    })
+
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => null)
+      const rawDetail = data?.detail
+
+      let msg = 'Failed to update currently active filter.'
+
+      if (typeof rawDetail === 'string') {
+        if (rawDetail.includes('Required parameters do not match')) {
+          msg =
+            'Some required parameters are missing or invalid. Please fill all parameter fields of the selected rules.'
+        } else if (rawDetail.includes('Wrong payload format')) {
+          msg = 'The current filter definition is invalid. Please check your rules and parameters.'
+        } else {
+          msg = rawDetail
+        }
+      }
+
+      if (Array.isArray(rawDetail)) {
+        msg = rawDetail.map((e) => e.msg).join('; ')
+      }
+
+      error.value = msg
+      console.error('Filter update failed:', rawDetail)
+      return
+    }
+
+    await loadCurrentFilter()
+    await loadEvaluation()
+  } catch (e) {
+    console.error('Error while applying filter:', e)
+    error.value = 'Network error while applying filter.'
+  } finally {
+    loading.value = false
+  }
+}
+
+// Helpers for the apply filter logic
+function buildLeaf(condition) {
+  return {
+    type_of_node: 'leaf',
+    filter_rule_name: condition.ruleName,
+    required_params: condition.params || {},
+    children: [],
+  }
+}
+
+function buildExtendedFilterRuleFromPayload(payload) {
+  const conditions = payload.conditions || []
+  const operators = payload.operators || []
+
+  if (!conditions.length) {
+    return null
+  }
+
+  if (conditions.length === 1) {
+    return buildLeaf(conditions[0])
+  }
+
+  let tree = buildLeaf(conditions[0])
+
+  for (let i = 0; i < conditions.length - 1; i += 1) {
+    const operator = (operators[i] || 'AND').toUpperCase()
+    let nodeType = 'and'
+    let right = buildLeaf(conditions[i + 1])
+
+    if (operator === 'NOT') {
+      right = {
+        type_of_node: 'not',
+        filter_rule_name: '',
+        required_params: {},
+        children: [right],
+      }
+      nodeType = 'and'
+    } else if (operator === 'OR') {
+      nodeType = 'or'
+    } else {
+      nodeType = 'and'
+    }
+
+    tree = {
+      type_of_node: nodeType,
+      filter_rule_name: '',
+      required_params: {},
+      children: [tree, right],
+    }
+  }
+
+  return tree
+}
+
+async function loadCurrentFilter() {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
+    if (!resp.ok) return
+    const data = await resp.json().catch(() => null)
+    currentFilter.value = data
+  } catch (e) {
+    console.error('Failed to load current filter', e)
+  }
 }
 </script>
 
