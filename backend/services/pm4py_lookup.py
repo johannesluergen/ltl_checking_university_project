@@ -74,7 +74,11 @@ pm4py_lookup_table = {
             "attribute_key": None,
             "level": None,
         },
-        "required_params_types": {"min_relative_stake": float, "attribute_key": str, "level": str},
+        "required_params_types": {
+            "min_relative_stake": float,
+            "attribute_key": str,
+            "level": "cases_or_events_str",
+        },
         "callable": pf.filter_log_relative_occurrence_event_attribute,
     },
     "filter_start_activities": {
@@ -120,7 +124,7 @@ pm4py_lookup_table = {
         "required_params_types": {
             "attribute_key": str,
             "values": "list_or_set_of_str",
-            "level": str,
+            "level": "case_or_event_str",
             "retain": bool,
         },
         "callable": pf.filter_event_attribute_values,
@@ -159,11 +163,11 @@ pm4py_lookup_table = {
             "Retains traces that contain any of the specified 'directly follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of tuples (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of two-tuples/pairs (a(in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
-        "required_params_types": {"relations": "list_of_tuples_of_str", "retain": bool},
+        "required_params_types": {"relations": "list_of_tuples_of_two_str", "retain": bool},
         "callable": pf.filter_directly_follows_relation,
     },
     "filter_eventually_follows_relation": {
@@ -171,11 +175,11 @@ pm4py_lookup_table = {
             "Retains traces that contain any of the specified 'eventually follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>,<a,d,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of tuples (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of two-tuples/pairs (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
-        "required_params_types": {"relations": "list_of_tuples_of_str", "retain": bool},
+        "required_params_types": {"relations": "list_of_tuples_of_two_str", "retain": bool},
         "callable": pf.filter_eventually_follows_relation,
     },
     "filter_time_range": {
@@ -188,7 +192,7 @@ pm4py_lookup_table = {
             "- mode (str) – Modality of filtering ('events', 'traces_contained', 'traces_intersecting'). - 'events': Any event that fits the time frame is retained. - 'traces_contained': Any trace completely contained in the timeframe is retained. - 'traces_intersecting': Any trace intersecting with the timeframe is retained."
         ),
         "required_params_mapping": {"dt1": None, "dt2": None, "mode": None},
-        "required_params_types": {"dt1": "datetime_str", "dt2": "datetime_str", "mode": str},
+        "required_params_types": {"dt1": "datetime_str", "dt2": "datetime_str", "mode": "mode_str"},
         "callable": pf.filter_time_range,
     },
     "filter_between": {
