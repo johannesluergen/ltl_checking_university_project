@@ -115,7 +115,6 @@ async function handleMapped({ mapping: mappedMapping, file: mappedFile }) {
   mapping.value = mappedMapping
   file.value = mappedFile
   await loadEvaluation()
-  await loadCurrentFilter()
 }
 
 function handleUploaded(payload) {
@@ -123,12 +122,20 @@ function handleUploaded(payload) {
   fileType.value = payload.file_type
   columns.value = payload.columns || []
   step.value = 'map'
+  currentFilter.value = null
 }
 
 async function onApplyFilter(payload) {
   try {
     loading.value = true
     error.value = ''
+
+    // Edge Case if filter comes from saved filter
+    if (!payload) {
+      await loadCurrentFilter()
+      await loadEvaluation()
+      return
+    }
 
     const extendedRule = buildExtendedFilterRuleFromPayload(payload)
     if (!extendedRule) {
@@ -145,7 +152,27 @@ async function onApplyFilter(payload) {
 
     if (!resp.ok) {
       const data = await resp.json().catch(() => null)
-      error.value = data?.detail || data?.message || 'Failed to update currently active filter.'
+      const rawDetail = data?.detail
+
+      let msg = 'Failed to update currently active filter.'
+
+      if (typeof rawDetail === 'string') {
+        if (rawDetail.includes('Required parameters do not match')) {
+          msg =
+            'Some required parameters are missing or invalid. Please fill all parameter fields of the selected rules.'
+        } else if (rawDetail.includes('Wrong payload format')) {
+          msg = 'The current filter definition is invalid. Please check your rules and parameters.'
+        } else {
+          msg = rawDetail
+        }
+      }
+
+      if (Array.isArray(rawDetail)) {
+        msg = rawDetail.map((e) => e.msg).join('; ')
+      }
+
+      error.value = msg
+      console.error('Filter update failed:', rawDetail)
       return
     }
 
@@ -189,7 +216,6 @@ function buildExtendedFilterRuleFromPayload(payload) {
     let right = buildLeaf(conditions[i + 1])
 
     if (operator === 'NOT') {
-      // NOT = "AND NOT next"
       right = {
         type_of_node: 'not',
         filter_rule_name: '',

@@ -12,6 +12,28 @@ client = TestClient(app)
 TEST_DIR = pathlib.Path(__file__).parents[1] / "test_files"
 BASE_ENDPOINT = "/api/filter-rule"
 
+@pytest.fixture(scope="module", autouse=True)
+def reset_all_globals():
+    """need this so multiple test modules will work on fresh global state"""
+    # save pm4py_lookup_table before, because it takes too long to write its
+    # standard values out
+    old_state = copy.deepcopy(globalstate.pm4py_lookup_table)
+    yield
+    globalstate.current_log = pd.DataFrame()
+    globalstate.filtered_log = pd.DataFrame()
+    globalstate.log_column_mapping = {}
+    globalstate.pm4py_lookup_table = old_state
+    globalstate.currently_active_filter = Filter_Rule(
+        type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
+    )
+    globalstate.currently_active_filter_with_params = Extended_Filter_Rule(
+        type_of_node="LeAf",
+        filter_rule_name="no_filter_at_all",
+        children=[],
+        required_params={"all_cases_satisfy_this_rule": True},
+    )
+    globalstate.list_of_user_filters = [None, None, None, None, None]
+
 @pytest.fixture
 def valid_test_filter():
     return Extended_Filter_Rule(
@@ -115,7 +137,8 @@ def _give_default_values(expected_type):
     types in lookup_table:
     {<class 'int'>, <class 'str'>, 'list_or_set_of_str', 'tuple_of_two_str',
     'list_of_tuples_of_str', 'datetime_str', 'list_of_lists_of_str', 'first_or_last_str',
-    <class 'bool'>, <class 'float'>}
+    <class 'bool'>, <class 'float'>, 'cases_or_events_str', 'case_or_event_str',
+    'list_of_tuples_of_two_str', 'mode_str'}
     """
     if expected_type in {str, bool, float, int}:
         # the following will always return a valid expected_type object
@@ -138,7 +161,7 @@ def test_all_custom_pydantic_validators():
             for x in gplt[key]["required_params_types"]}):
                 continue
                 
-        print(f"Checking for rule: {key}\n")
+        print(f"Checking bad params for rule: {key}")
         # construct required_params with default values, which are wrong for custom types
         params = {k: _give_default_values(v) for k,v in gplt[key]["required_params_types"].items()}
         
@@ -155,12 +178,12 @@ def test_all_custom_pydantic_validators():
         assert "was of wrong type and not convertible to" in response.json()["detail"]
     
 def test_overview():
-    print("\n")
+    #print("\n")
     response = client.get(BASE_ENDPOINT+"/overview-of-all-rules")
     assert response.status_code == 200 # successful return
     data = response.json()
     assert len(data) == len(globalstate.pm4py_lookup_table) # do we have entries for all rules?
-    print(data) # the easiest way to verify correct structure here is to look at the overview
+    #print(data) # the easiest way to verify correct structure here is to look at the overview
     #             JSON in the console..
  
  
@@ -215,7 +238,7 @@ def test_list_of_five_user_filters(valid_test_filter, invalid_test_filter_dict):
     response = client.put(BASE_ENDPOINT+"/replace-currently-active-with-stored-filter/0")
     assert response.status_code == 204
     response = client.get(BASE_ENDPOINT+"/currently-active-with-parameters")
-    print(f"{response.json()}\n")
+    #print(f"{response.json()}\n")
     assert response.status_code == 200
     assert response.json() == valid_test_filter.model_dump()
     response = client.get(BASE_ENDPOINT+"/currently-active")

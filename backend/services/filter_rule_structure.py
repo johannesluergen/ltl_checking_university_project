@@ -158,7 +158,8 @@ class Extended_Filter_Rule(Filter_Rule):
         types in lookup_table:
         {<class 'int'>, <class 'str'>, 'list_or_set_of_str', 'tuple_of_two_str',
         'list_of_tuples_of_str', 'datetime_str', 'list_of_lists_of_str', 'first_or_last_str',
-        <class 'bool'>, <class 'float'>}
+        <class 'bool'>, <class 'float'>, 'cases_or_events_str', 'case_or_event_str',
+        'list_of_tuples_of_two_str', 'mode_str'}
         """
 
         for key in self.required_params:
@@ -224,6 +225,46 @@ class Extended_Filter_Rule(Filter_Rule):
                         raise ValueError(
                             f"Datetime strings must follow format YYYY-MM-DD HH:MM:SS, not: "
                             f"{self.required_params[key]}"
+                        )
+
+                elif expected_type == "cases_or_events_str":
+                    # pm4py function that needs this should really give a useful error message here
+                    # but it does not. So we check beforehand to avoid that situation.
+                    if self.required_params[key] not in {"events", "cases"}:
+                        raise ValueError(
+                            f"{self.required_params[key]} is not a valid string here; "
+                            "should be either 'cases' or 'events'!"
+                        )
+
+                elif expected_type == "case_or_event_str":
+                    # pm4py function that needs this should really give a useful error message here
+                    # but it does not. So we check beforehand to avoid that situation.
+                    if self.required_params[key] not in {"event", "case"}:
+                        raise ValueError(
+                            f"{self.required_params[key]} is not a valid string here; "
+                            "should be either 'case' or 'event'!"
+                        )
+
+                elif expected_type == "list_of_tuples_of_two_str":
+                    _check_list(self.required_params[key])
+                    for i, ls in enumerate(self.required_params[key]):
+                        _check_list(ls)
+                        if len(ls) != 2:
+                            raise ValueError(
+                                f"{self.required_params[key]} is not a valid parameter here; "
+                                f"because it contains tuples of length {len(ls)}. Should only be "
+                                "length two tuples."
+                            )
+                        for s in ls:
+                            _check_str(s)
+                        self.required_params[key][i] = tuple(ls)
+
+                elif expected_type == "mode_str":
+                    allowed = {"events", "traces_contained", "traces_intersecting"}
+                    if self.required_params[key] not in allowed:
+                        raise ValueError(
+                            f"{self.required_params[key]} is not a valid string here; "
+                            f"should be in {allowed}"
                         )
 
                 else:
