@@ -8,9 +8,9 @@
   <!-- Filter Box -->
   <div class="evaluation_Window">
     <div class="scrollcontainer" id="FilterBox">
-      <div class="BoxName" style="margin-bottom: 5%">Filter</div>
+      <div class="BoxName">Filter</div>
 
-      <div id="FilterApplication">
+      <div class="scrollcontent" id="FilterApplication">
         <!-- FILTER FIELDS LOOP -->
         <div
           v-for="(field, index) in fields"
@@ -723,6 +723,15 @@ h2 {
 
 .error {
   color: #b91c1c;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  max-height: 120px;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 330px;
 }
 
 .empty {
@@ -784,5 +793,21 @@ button.FilterButton.selected {
 .param-select {
   height: 30px;
   margin-left: 2.5%;
+}
+
+.scrollcontainer::-webkit-scrollbar,
+.scrollcontent::-webkit-scrollbar {
+  width: 10px;
+}
+
+.scrollcontainer::-webkit-scrollbar-thumb,
+.scrollcontent::-webkit-scrollbar-thumb {
+  background: #c9c9c9;
+  border-radius: 10px;
+}
+
+.scrollcontainer::-webkit-scrollbar-thumb:hover,
+.scrollcontent::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
 }
 </style>
