@@ -164,8 +164,12 @@ def evaluate():
     except KeyError as ke:
         raise HTTPException(
             status_code=500,
-            detail="Backend problem: Pm4py function could not"
+            detail="Backend problem: Pm4py function could not "
             f"be called because not all necessary parameters are there: {ke}",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Backend problem: Some issue when trying to evaluate: {e}"
         )
 
     # calculate NSAT subset of log as difference
@@ -177,6 +181,11 @@ def evaluate():
 
     # the concatenation of the two is now filtered log
     globalstate.filtered_log = pd.concat([sat_log, nsat_log], ignore_index=True)
+
+    # drop any internal PM4Py temp columns
+    temp_cols = [c for c in globalstate.filtered_log.columns if c.startswith("@@")]
+    if temp_cols:
+        globalstate.filtered_log.drop(columns=temp_cols, inplace=True)
 
     # the user for now is only interested in a view of filtered_log
     # consisting of [case_id,Satisfied?]
