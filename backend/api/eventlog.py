@@ -41,12 +41,33 @@ def _normalize_xes_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.rename(columns=rename_map) if rename_map else df
 
 
+def _cleanup_previous_upload():
+    """Remove previously stored upload (data file and mapping sidecar)."""
+    prev = globalstate.current_file_path
+    if not prev:
+        return
+    prev_path = Path(prev)
+    sidecar = prev_path.with_name(f"{prev_path.stem}_mapping.json")
+    try:
+        prev_path.unlink(missing_ok=True)
+    except Exception:
+        pass
+    try:
+        sidecar.unlink(missing_ok=True)
+    except Exception:
+        pass
+    globalstate.current_file_path = None
+    globalstate.current_file_type = None
+    globalstate.current_original_name = None
+
+
 @router.post("/upload")
 async def upload_eventlog(file: UploadFile = File(...)):
     """
     Handles upload of .xes and .csv event log files.
     Always returns mapping_required with detected columns/attributes and a temp file path.
     """
+    _cleanup_previous_upload()
     extension = Path(file.filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
