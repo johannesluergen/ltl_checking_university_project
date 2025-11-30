@@ -1,8 +1,14 @@
 <template>
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
-    <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
-    <Button label="Export" class="Export-Button" />
+    <Button label="Save filter" class="Saving-Button" />
+    <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
+      <Button label="Export" class="Export-Button" />
+      <div v-if="showExportMenu" class="export-menu">
+        <button type="button" @click="exportResult('sat')">Export SAT</button>
+        <button type="button" @click="exportResult('nsat')">Export NSAT</button>
+      </div>
+    </div>
   </div>
 
   <!-- Filter Box -->
@@ -207,6 +213,8 @@ const fields = ref([{ value: '', params: {} }])
 const operators = ref([])
 const MAX_FIELDS = 15
 const rules = ref({})
+const showExportMenu = ref(false)
+const exportMenuHideTimer = ref(null)
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
 
@@ -303,6 +311,48 @@ function apply() {
   }
 
   emit('applyFilter', payload)
+}
+
+async function exportResult(kind) {
+  showExportMenu.value = false
+  try {
+    const resp = await fetch(`${API_BASE}/eventlog/export_results?result=${kind}`)
+    if (!resp.ok) {
+      console.error('Export failed', await resp.text())
+      return
+    }
+    const blob = await resp.blob()
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const disposition = resp.headers.get('content-disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    if (match?.[1]) {
+      a.download = match[1]
+    } else {
+      const ct = resp.headers.get('content-type') || ''
+      const ext = ct.includes('xml') ? 'xes' : ct.includes('csv') ? 'csv' : 'dat'
+      a.download = `cases_${kind}.${ext}`
+    }
+    a.href = url
+    a.click()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    console.error('Export failed', err)
+  }
+}
+
+function openExportMenu() {
+  if (exportMenuHideTimer.value) {
+    clearTimeout(exportMenuHideTimer.value)
+    exportMenuHideTimer.value = null
+  }
+  showExportMenu.value = true
+}
+
+function scheduleExportHide() {
+  exportMenuHideTimer.value = setTimeout(() => {
+    showExportMenu.value = false
+  }, 200)
 }
 
 // Current filter label
@@ -559,7 +609,7 @@ input {
   float: right;
   text-align: center;
 
-  width: 10%;
+  width: 100%;
   min-width: 100px;
   height: 50px;
 
@@ -576,6 +626,37 @@ input {
   background: linear-gradient(135deg, #22d37a, #16b864);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
   letter-spacing: 0.4px;
+}
+.export-wrapper {
+  position: relative;
+  display: inline-block;
+  width: 10%;
+  min-width: 140px;
+}
+.export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  z-index: 10;
+  min-width: 100%;
+}
+.export-menu button {
+  border: none;
+  background: none;
+  padding: 10px 16px;
+  width: 100%;
+  text-align: left;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+}
+.export-menu button:hover {
+  background: #f1f5f9;
 }
 
 .ApplyButton {

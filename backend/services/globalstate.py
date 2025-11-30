@@ -50,6 +50,11 @@ log_column_mapping = {}
 
 pm4py_lookup_table = pm4py_lookup.pm4py_lookup_table
 
+# info about last uploaded/mapped file
+current_file_path = None
+current_file_type = None
+current_original_name = None
+
 # default filter in the beginning, see pm4py_lookup.py for details
 currently_active_filter = Filter_Rule(
     type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]

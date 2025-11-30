@@ -5,11 +5,13 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Dict, List
 
 import pandas as pd
 import pm4py
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 import backend.services.globalstate as globalstate
@@ -39,12 +41,33 @@ def _normalize_xes_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.rename(columns=rename_map) if rename_map else df
 
 
+def _cleanup_previous_upload():
+    """Remove previously stored upload (data file and mapping sidecar)."""
+    prev = globalstate.current_file_path
+    if not prev:
+        return
+    prev_path = Path(prev)
+    sidecar = prev_path.with_name(f"{prev_path.stem}_mapping.json")
+    try:
+        prev_path.unlink(missing_ok=True)
+    except Exception:
+        pass
+    try:
+        sidecar.unlink(missing_ok=True)
+    except Exception:
+        pass
+    globalstate.current_file_path = None
+    globalstate.current_file_type = None
+    globalstate.current_original_name = None
+
+
 @router.post("/upload")
 async def upload_eventlog(file: UploadFile = File(...)):
     """
     Handles upload of .xes and .csv event log files.
     Always returns mapping_required with detected columns/attributes and a temp file path.
     """
+    _cleanup_previous_upload()
     extension = Path(file.filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -55,6 +78,7 @@ async def upload_eventlog(file: UploadFile = File(...)):
     try:
         contents = await file.read()
         timestamp = int(time.time() * 1000)
+        globalstate.current_original_name = file.filename
 
         if extension == ".csv":
             # CSV: decode and read header row
@@ -77,6 +101,8 @@ async def upload_eventlog(file: UploadFile = File(...)):
             globalstate.current_log = pd.read_csv(temp_path)
             # reset log_column_mapping, cause new uploaded log means old mapping outdated
             globalstate.log_column_mapping = {}
+            globalstate.current_file_path = str(temp_path)
+            globalstate.current_file_type = "csv"
 
             return {
                 "mapping_required": True,
@@ -98,6 +124,8 @@ async def upload_eventlog(file: UploadFile = File(...)):
         detected_columns = sorted(list(globalstate.current_log.columns))
         # reset log_column_mapping, cause new uploaded log means old mapping outdated
         globalstate.log_column_mapping = {}
+        globalstate.current_file_path = str(temp_path)
+        globalstate.current_file_type = "xes"
 
         return {
             "mapping_required": True,
@@ -192,6 +220,9 @@ async def apply_mapping(req: MappingRequest):
             except Exception:
                 pass
 
+            globalstate.current_file_path = str(final_path)
+            globalstate.current_file_type = "csv"
+
             return {
                 "message": "Mapping applied successfully",
                 "stored_file": str(final_path),
@@ -214,6 +245,9 @@ async def apply_mapping(req: MappingRequest):
                 src_path.unlink(missing_ok=True)
             except Exception:
                 pass
+
+            globalstate.current_file_path = str(final_path)
+            globalstate.current_file_type = "xes"
 
             return {
                 "message": "Mapping applied successfully",
@@ -341,3 +375,111 @@ def get_plain_log():
         )
 
     return globalstate.current_log.to_json(date_format="iso", orient="records")
+
+
+def _case_ids_for_label(label: str) -> List[str]:
+    if globalstate.filtered_log.empty:
+        raise HTTPException(
+            status_code=400, detail="No filtered log available. Run evaluation first"
+        )
+    if "Satisfied?" not in globalstate.filtered_log.columns:
+        raise HTTPException(status_code=500, detail='Filtered log missing "Satisfied?" column')
+    if "case_id" not in globalstate.log_column_mapping:
+        raise HTTPException(status_code=400, detail="Missing case_id mapping; map columns first")
+    case_col = globalstate.log_column_mapping["case_id"]
+    if case_col not in globalstate.filtered_log.columns:
+        raise HTTPException(
+            status_code=500,
+            detail=f'Mapped case column "{case_col}" not present in filtered log',
+        )
+    return (
+        globalstate.filtered_log[globalstate.filtered_log["Satisfied?"] == label][case_col]
+        .astype(str)
+        .unique()
+        .tolist()
+    )
+
+
+@router.get("/export_results")
+def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
+    """
+    Export filtered results in the original upload format (csv or xes).
+    """
+    label = "SAT" if result.lower() == "sat" else "NSAT"
+    case_ids = set(_case_ids_for_label(label))
+    mapping = globalstate.log_column_mapping
+    case_col = mapping.get("case_id")
+    activity_col = mapping.get("activity")
+    timestamp_col = mapping.get("timestamp")
+    if not case_col or not activity_col or not timestamp_col:
+        raise HTTPException(status_code=400, detail="Missing mapping columns; please map first")
+
+    if not globalstate.current_file_path:
+        raise HTTPException(status_code=400, detail="Original file unknown; upload and map first")
+    src = Path(globalstate.current_file_path)
+    if not src.exists():
+        raise HTTPException(status_code=400, detail="Source file not found on disk")
+
+    original_name = globalstate.current_original_name or src.name
+    stem = Path(original_name).stem
+    ext = Path(original_name).suffix or src.suffix
+    filename = f"{stem}_{label.lower()}{ext}"
+
+    ftype = (globalstate.current_file_type or src.suffix.lstrip(".")).lower()
+    try:
+        if ftype == "csv":
+            df = pd.read_csv(src)
+            if case_col not in df.columns:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f'Mapped case column "{case_col}" not found in source CSV',
+                )
+            filtered_df = df[df[case_col].astype(str).isin(case_ids)]
+            buf = StringIO()
+            filtered_df.to_csv(buf, index=False)
+            buf.seek(0)
+            headers = {
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            }
+            return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv", headers=headers)
+
+        if ftype == "xes":
+            df = globalstate.current_log.copy()
+            for col in (case_col, activity_col, timestamp_col):
+                if col not in df.columns:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f'Required column "{col}" not found in current log',
+                    )
+
+            filtered_df = df[df[case_col].astype(str).isin(case_ids)].copy()
+            rename_map = {
+                case_col: "case:concept:name",
+                activity_col: "concept:name",
+                timestamp_col: "time:timestamp",
+            }
+            filtered_df = filtered_df.rename(columns=rename_map)
+            filtered_df["time:timestamp"] = pd.to_datetime(
+                filtered_df["time:timestamp"], errors="coerce"
+            )
+
+            event_log = pm4py.convert_to_event_log(filtered_df)
+            with NamedTemporaryFile(suffix=".xes", delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+            pm4py.write_xes(event_log, str(tmp_path))
+            xml_bytes = tmp_path.read_bytes()
+            tmp_path.unlink(missing_ok=True)
+            headers = {
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            }
+            return StreamingResponse(
+                iter([xml_bytes]), media_type="application/xml", headers=headers
+            )
+
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: {ftype}")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to export results: {str(e)}")
