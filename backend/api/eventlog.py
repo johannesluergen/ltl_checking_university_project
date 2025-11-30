@@ -41,6 +41,41 @@ def _normalize_xes_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.rename(columns=rename_map) if rename_map else df
 
 
+def _decode_csv_bytes(contents: bytes) -> tuple[str, str]:
+    """Decode CSV bytes with a small set of fallbacks; returns text and encoding used."""
+    for enc in ("utf-8", "cp1252", "latin-1"):
+        try:
+            return contents.decode(enc), enc
+        except UnicodeDecodeError:
+            continue
+    raise UnicodeDecodeError(
+        "utf-8", contents, 0, 1, "Unable to decode CSV with fallback encodings"
+    )
+
+
+def _detect_delimiter(text: str) -> str:
+    """Try to detect the delimiter; fallback to comma."""
+    try:
+        sample = text[:4096]
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        return dialect.delimiter
+    except Exception:
+        return ","
+
+
+def _cleanup_upload_dir():
+    """Remove leftover files from previous runs."""
+    try:
+        for item in UPLOAD_DIR.iterdir():
+            if item.is_file():
+                try:
+                    item.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def _cleanup_previous_upload():
     """Remove previously stored upload (data file and mapping sidecar)."""
     prev = globalstate.current_file_path
@@ -59,6 +94,9 @@ def _cleanup_previous_upload():
     globalstate.current_file_path = None
     globalstate.current_file_type = None
     globalstate.current_original_name = None
+
+
+_cleanup_upload_dir()
 
 
 @router.post("/upload")
@@ -83,11 +121,18 @@ async def upload_eventlog(file: UploadFile = File(...)):
         if extension == ".csv":
             # CSV: decode and read header row
             try:
-                text = contents.decode("utf-8", errors="replace")
+                text, encoding_used = _decode_csv_bytes(contents)
+            except UnicodeDecodeError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Unable to decode CSV. Upload UTF-8 or Windows-1252 encoded file.",
+                )
             except Exception:
-                raise HTTPException(status_code=400, detail="Unable to decode CSV as UTF-8")
+                raise HTTPException(status_code=400, detail="Unable to decode CSV content")
 
-            reader = csv.reader(StringIO(text))
+            delimiter = _detect_delimiter(text)
+
+            reader = csv.reader(StringIO(text), delimiter=delimiter)
             try:
                 headers = next(reader)
             except StopIteration:
@@ -98,7 +143,14 @@ async def upload_eventlog(file: UploadFile = File(...)):
             temp_path.write_bytes(contents)
 
             # before returning, we update and read into our global DataFrame object
-            globalstate.current_log = pd.read_csv(temp_path)
+            globalstate.current_log = pd.read_csv(
+                temp_path,
+                encoding=encoding_used,
+                encoding_errors="replace",
+                engine="python",
+                sep=delimiter,
+                on_bad_lines="skip",
+            )
             # reset log_column_mapping, cause new uploaded log means old mapping outdated
             globalstate.log_column_mapping = {}
             globalstate.current_file_path = str(temp_path)
@@ -175,7 +227,8 @@ async def apply_mapping(req: MappingRequest):
         ftype = req.file_type.strip().lower()
         if ftype == "csv":
             text = src_path.read_text(encoding="utf-8", errors="replace")
-            reader = csv.reader(StringIO(text))
+            delimiter = _detect_delimiter(text)
+            reader = csv.reader(StringIO(text), delimiter=delimiter)
             try:
                 headers = next(reader)
             except StopIteration:
@@ -432,6 +485,8 @@ def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
     """
     label = "SAT" if result.lower() == "sat" else "NSAT"
     case_ids = set(_case_ids_for_label(label))
+    if not case_ids:
+        raise HTTPException(status_code=400, detail=f"No {label} cases available to export")
     mapping = globalstate.log_column_mapping
     case_col = mapping.get("case_id")
     activity_col = mapping.get("activity")

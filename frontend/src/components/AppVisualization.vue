@@ -3,12 +3,13 @@
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
     <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
+      <div class="export-error" v-if="exportError">{{ exportError }}</div>
       <Button label="Export" class="Export-Button" />
       <div v-if="showExportMenu" class="export-menu">
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div class="stats-panel" v-if="logStats">
+      <div class="stats-panel" v-if="logStats" @mouseenter.stop.prevent="showExportMenu = false">
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>
@@ -235,6 +236,7 @@ const rules = ref({})
 const showExportMenu = ref(false)
 const exportMenuHideTimer = ref(null)
 const logStats = ref(null)
+const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
 
@@ -335,10 +337,23 @@ function apply() {
 
 async function exportResult(kind) {
   showExportMenu.value = false
+  exportError.value = ''
   try {
     const resp = await fetch(`${API_BASE}/eventlog/export_results?result=${kind}`)
     if (!resp.ok) {
-      console.error('Export failed', await resp.text())
+      const errText = await resp.text()
+      console.error('Export failed', errText)
+      try {
+        const parsed = JSON.parse(errText)
+        exportError.value = parsed?.detail || 'Export failed. Please try again.'
+      } catch {
+        exportError.value = errText || 'Export failed. Please try again.'
+      }
+      if (exportError.value) {
+        setTimeout(() => {
+          exportError.value = ''
+        }, 5000)
+      }
       return
     }
     const blob = await resp.blob()
@@ -722,6 +737,17 @@ input {
 }
 .stat-value {
   font-weight: 700;
+}
+.export-error {
+  color: #b91c1c;
+  font-weight: 600;
+  position: absolute;
+  top: -24px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  margin: 0;
+  pointer-events: none;
 }
 
 .ApplyButton {
