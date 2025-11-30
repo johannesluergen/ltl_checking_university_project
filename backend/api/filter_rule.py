@@ -93,23 +93,6 @@ def get_currently_active_with_params():
     return globalstate.currently_active_filter_with_params
 
 
-def _update_pm4py_lookup_table(efr: Extended_Filter_Rule):
-    """
-    This helper functions assumes that efr is a valid Extended_Filter_Rule and therefore has clean
-    and valid parameter data. This function then recursively writes all parameter values into our
-    global pm4py_lookup_table so that the mapped values of needed parameters are updated.
-    """
-    if (efr.type_of_node == "and") or (efr.type_of_node == "or"):
-        _update_pm4py_lookup_table(efr.children[0])
-        _update_pm4py_lookup_table(efr.children[1])
-    elif efr.type_of_node == "not":
-        _update_pm4py_lookup_table(efr.children[0])
-    else:  # must be a leaf node now
-        globalstate.pm4py_lookup_table[efr.filter_rule_name]["required_params_mapping"].update(
-            efr.required_params
-        )
-
-
 @router.put("/currently-active", status_code=204)
 def update_currently_active(payload: dict):
     """
@@ -180,7 +163,7 @@ def update_currently_active(payload: dict):
     # now all that is left to do is update our pm4py_lookup_table with the given parameter values,
     # and then finally to update the global currently_active_filter
 
-    _update_pm4py_lookup_table(efr)
+    globalstate.update_pm4py_lookup_table(efr)
     globalstate.currently_active_filter = efr.to_regular_Filter_Rule()
     globalstate.currently_active_filter_with_params = efr
 
