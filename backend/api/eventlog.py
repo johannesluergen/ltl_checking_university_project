@@ -377,6 +377,31 @@ def get_plain_log():
     return globalstate.current_log.to_json(date_format="iso", orient="records")
 
 
+@router.get("/stats")
+def get_log_stats():
+    """
+    Return basic trace-length statistics for the full current event log (no filtering).
+    """
+    if globalstate.current_log.empty:
+        raise HTTPException(status_code=400, detail="No event log loaded")
+
+    mapping = globalstate.log_column_mapping
+    case_col = mapping.get("case_id")
+    if not case_col or case_col not in globalstate.current_log.columns:
+        raise HTTPException(status_code=400, detail="Missing or invalid case_id mapping")
+
+    lengths = globalstate.current_log.groupby(case_col).size()
+    if lengths.empty:
+        raise HTTPException(status_code=400, detail="No cases found in current log")
+
+    return {
+        "average_trace_length": float(lengths.mean()),
+        "median_trace_length": float(lengths.median()),
+        "min_trace_length": int(lengths.min()),
+        "max_trace_length": int(lengths.max()),
+    }
+
+
 def _case_ids_for_label(label: str) -> List[str]:
     if globalstate.filtered_log.empty:
         raise HTTPException(

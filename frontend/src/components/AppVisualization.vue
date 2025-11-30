@@ -1,12 +1,31 @@
 <template>
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
-    <Button label="Save filter" class="Saving-Button" />
+    <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <Button label="Export" class="Export-Button" />
       <div v-if="showExportMenu" class="export-menu">
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
+      </div>
+      <div class="stats-panel" v-if="logStats">
+        <div class="stats-title">Global Log Statistics</div>
+        <div class="stat-row">
+          <span>Avg. trace length</span>
+          <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Med. trace length</span>
+          <span class="stat-value">{{ logStats.median_trace_length }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Min. trace length</span>
+          <span class="stat-value">{{ logStats.min_trace_length }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Max. trace length</span>
+          <span class="stat-value">{{ logStats.max_trace_length }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -205,7 +224,7 @@
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import { defineProps, computed, ref, onMounted, defineEmits } from 'vue'
+import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
@@ -215,6 +234,7 @@ const MAX_FIELDS = 15
 const rules = ref({})
 const showExportMenu = ref(false)
 const exportMenuHideTimer = ref(null)
+const logStats = ref(null)
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
 
@@ -340,6 +360,24 @@ async function exportResult(kind) {
     console.error('Export failed', err)
   }
 }
+
+async function fetchLogStats() {
+  try {
+    const resp = await fetch(`${API_BASE}/eventlog/stats`)
+    if (!resp.ok) return
+    logStats.value = await resp.json()
+  } catch (err) {
+    console.error('Failed to load log stats', err)
+  }
+}
+
+watch(
+  () => props.file,
+  async () => {
+    await fetchLogStats()
+  },
+  { immediate: true }
+)
 
 function openExportMenu() {
   if (exportMenuHideTimer.value) {
@@ -606,22 +644,16 @@ input {
 }
 
 .Export-Button {
-  float: right;
   text-align: center;
-
   width: 100%;
-  min-width: 100px;
+  min-width: 140px;
   height: 50px;
-
-  margin-left: 50px;
-  margin-top: 2.5%;
-
+  margin: 0;
+  margin-top: 3%;
   font-size: 120%;
   font-weight: 600;
-
   border: none;
   border-radius: 18px;
-
   color: #0f172a;
   background: linear-gradient(135deg, #22d37a, #16b864);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
@@ -632,6 +664,7 @@ input {
   display: inline-block;
   width: 10%;
   min-width: 140px;
+  margin-top: 3%;
 }
 .export-menu {
   position: absolute;
@@ -657,6 +690,38 @@ input {
 }
 .export-menu button:hover {
   background: #f1f5f9;
+}
+
+.stats-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 80px);
+  width: 100%;
+  min-width: 12rem;
+  background: white;
+  border: 2px solid #0f172a;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  padding: 12px 14px;
+  color: #0f172a;
+}
+.stats-title {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+.stat-row:last-child {
+  border-bottom: none;
+}
+.stat-value {
+  font-weight: 700;
 }
 
 .ApplyButton {
