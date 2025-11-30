@@ -8,7 +8,7 @@
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div class="stats-panel" v-if="logStats">
+      <div class="stats-panel" v-if="logStats" @mouseenter.stop.prevent="showExportMenu = false">
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>

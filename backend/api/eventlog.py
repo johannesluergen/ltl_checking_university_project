@@ -41,6 +41,19 @@ def _normalize_xes_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df.rename(columns=rename_map) if rename_map else df
 
 
+def _cleanup_upload_dir():
+    """Remove leftover files from previous runs."""
+    try:
+        for item in UPLOAD_DIR.iterdir():
+            if item.is_file():
+                try:
+                    item.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def _cleanup_previous_upload():
     """Remove previously stored upload (data file and mapping sidecar)."""
     prev = globalstate.current_file_path
@@ -59,6 +72,9 @@ def _cleanup_previous_upload():
     globalstate.current_file_path = None
     globalstate.current_file_type = None
     globalstate.current_original_name = None
+
+
+_cleanup_upload_dir()
 
 
 @router.post("/upload")
