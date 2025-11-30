@@ -130,6 +130,13 @@ async function onApplyFilter(payload) {
     loading.value = true
     error.value = ''
 
+    // Edge Case if filter comes from saved filter
+    if (!payload) {
+      await loadCurrentFilter()
+      await loadEvaluation()
+      return
+    }
+
     const extendedRule = buildExtendedFilterRuleFromPayload(payload)
     if (!extendedRule) {
       error.value = 'No filter conditions specified.'
@@ -189,7 +196,6 @@ function buildExtendedFilterRuleFromPayload(payload) {
     let right = buildLeaf(conditions[i + 1])
 
     if (operator === 'NOT') {
-      // NOT = "AND NOT next"
       right = {
         type_of_node: 'not',
         filter_rule_name: '',

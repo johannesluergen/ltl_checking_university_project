@@ -1,7 +1,7 @@
 <template>
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
-    <Button label="Save filter" class="Saving-Button" />
+    <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
     <Button label="Export" class="Export-Button" />
   </div>
 
@@ -18,7 +18,7 @@
           class="FilterSelection"
           style="margin-bottom: 10px"
         >
-          <!-- DROPDOWN + REMOVE BUTTON -->
+          <!-- DROPDOWN and REMOVE BUTTON -->
           <div class="field-row">
             <select v-model="field.value" @change="onRuleChange(field)">
               <option disabled value="">Select...</option>
@@ -108,6 +108,7 @@
           label="Choose saved filter"
           class="FilterButton"
           style="margin-bottom: 10px; width: 100%"
+          @click="openSavedFiltersDialog"
         />
 
         <!-- ADD FIELD -->
@@ -160,10 +161,44 @@
     </div>
   </div>
   <!-- /evaluation_Window -->
+
+  <!-- Saved Filters Dialog -->
+  <Dialog
+    v-model:visible="savedFilterDialogVisible"
+    header="Choose saved filter"
+    :modal="true"
+    :closable="true"
+    :style="{ width: '400px' }"
+  >
+    <div v-if="savedFilters.every((f) => !f)" class="empty">No saved filters found.</div>
+    <div v-else class="saved-filters-list">
+      <div v-for="(filter, index) in savedFilters" :key="index" class="saved-filter-item">
+        <div v-if="filter">
+          <div class="saved-filter-title">Slot {{ index }}:</div>
+          <div class="saved-filter-desc">
+            {{ describeFilterNode(filter) }}
+          </div>
+
+          <div class="saved-filter-actions">
+            <Button label="Use" class="FilterButton" @click="useSavedFilter(index)" />
+            <Button
+              label="Delete"
+              class="FilterButton"
+              severity="danger"
+              @click="deleteSavedFilter(index)"
+            />
+          </div>
+        </div>
+
+        <div v-else class="saved-filter-empty">Slot {{ index }}: (empty)</div>
+      </div>
+    </div>
+  </Dialog>
 </template>
 
 <script setup>
 import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
 import { defineProps, computed, ref, onMounted, defineEmits } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
@@ -172,6 +207,8 @@ const fields = ref([{ value: '', params: {} }])
 const operators = ref([])
 const MAX_FIELDS = 15
 const rules = ref({})
+const savedFilters = ref([])
+const savedFilterDialogVisible = ref(false)
 
 const emit = defineEmits(['applyFilter'])
 
@@ -231,7 +268,7 @@ function addFieldPair() {
     fields.value.push({ value: '', params: {} })
   }
   if (fields.value.length > 1) {
-    operators.value.push('AND') //Default AND operator
+    operators.value.push('AND')
   }
 }
 
@@ -350,6 +387,85 @@ function removeField(index) {
     operators.value.splice(index - 1, 1)
   } else {
     operators.value.shift()
+  }
+}
+
+// Function to save the current filter
+async function saveFilter() {
+  try {
+    const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
+    const activeFilter = await activeResp.json()
+
+    const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(activeFilter),
+    })
+
+    if (!saveResp.ok) {
+      const err = await saveResp.json()
+      console.error('Failed to save filter:', err)
+      return
+    }
+
+    const data = await saveResp.json()
+    console.log('Filter saved with id', data.id)
+  } catch (e) {
+    console.error('Error saving filter', e)
+  }
+}
+
+// Functions for saved filters dialog
+async function openSavedFiltersDialog() {
+  savedFilterDialogVisible.value = true
+  await loadSavedFilters()
+}
+
+async function loadSavedFilters() {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/list-of-user-filters`)
+    const data = await resp.json()
+    savedFilters.value = data
+  } catch (e) {
+    console.error('Failed to load saved filters', e)
+  }
+}
+
+async function useSavedFilter(index) {
+  try {
+    const resp = await fetch(
+      `${API_BASE}/filter-rule/replace-currently-active-with-stored-filter/${index}`,
+      { method: 'PUT' }
+    )
+
+    if (!resp.ok) {
+      const e = await resp.json()
+      console.error('Failed to replace active filter:', e)
+      return
+    }
+
+    emit('applyFilter', null)
+    savedFilterDialogVisible.value = false
+  } catch (e) {
+    console.error('Error using saved filter', e)
+  }
+}
+
+async function deleteSavedFilter(index) {
+  try {
+    const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
+      method: 'DELETE',
+    })
+
+    if (!resp.ok) {
+      const e = await resp.json()
+      console.error('Failed to delete filter:', e)
+      return
+    }
+
+    savedFilters.value[index] = null
+  } catch (e) {
+    console.error('Error deleting saved filter', e)
   }
 }
 </script>
@@ -648,6 +764,7 @@ button.FilterButton.selected {
 .field-row select {
   width: 100% !important;
   flex: 1;
+  height: 30px;
 }
 
 .RemoveButton {
@@ -662,5 +779,10 @@ button.FilterButton.selected {
 .RemoveButton:hover {
   color: #b91c1c !important;
   transform: scale(1.1);
+}
+
+.param-select {
+  height: 30px;
+  margin-left: 2.5%;
 }
 </style>
