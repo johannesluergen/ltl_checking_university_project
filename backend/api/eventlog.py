@@ -6,7 +6,7 @@ from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import pandas as pd
 import pm4py
@@ -478,6 +478,18 @@ def _case_ids_for_label(label: str) -> List[str]:
     )
 
 
+def _resolve_case_column(df: pd.DataFrame, mapped_name: Optional[str]) -> str:
+    """Find a usable case column in df, trying the mapped name first, then common fallbacks."""
+    candidates = [mapped_name, "case:concept:name", "case_id", "caseid", "case"]
+    for name in candidates:
+        if name and name in df.columns:
+            return name
+    raise HTTPException(
+        status_code=400,
+        detail="No usable case identifier column found for export",
+    )
+
+
 @router.get("/export_results")
 def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
     """
@@ -508,13 +520,9 @@ def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
     ftype = (globalstate.current_file_type or src.suffix.lstrip(".")).lower()
     try:
         if ftype == "csv":
-            df = pd.read_csv(src)
-            if case_col not in df.columns:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f'Mapped case column "{case_col}" not found in source CSV',
-                )
-            filtered_df = df[df[case_col].astype(str).isin(case_ids)]
+            df = globalstate.current_log.copy()
+            case_column = _resolve_case_column(df, case_col)
+            filtered_df = df[df[case_column].astype(str).isin(case_ids)]
             buf = StringIO()
             filtered_df.to_csv(buf, index=False)
             buf.seek(0)
