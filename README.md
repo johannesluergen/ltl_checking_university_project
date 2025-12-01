@@ -19,16 +19,17 @@ ltl/
 ├── pyproject.toml               # Black + isort config for backend
 ├── README.md                    # This document
 ├── docs/
+    ├── images/
 │   └── user_manual.md           # Draft user documentation
 ├── backend/
 │   ├── api/
-│   │   └── eventlog.py          # Event log upload, mapping, and preview endpoints
-│   │   └── evaluate.py          # Evaluate endpoint (filtering functionality)
+│   │   ├── eventlog.py          # Event log upload, mapping, and preview endpoints
+│   │   ├── evaluate.py          # Evaluate endpoint (filtering functionality)
 │   │   └── filter_rule.py       # filter rule endpoints, overview, getting and setting
 │   ├── services/
-│   │   └── __init__.py          # Placeholder for future LTL evaluation logic
-│   │   └── globalstate.py       # stores relevant globally needed and shared data
-│   │   └── filter_rule_structure.py   # defines Filter_Rule class
+│   │   ├── __init__.py          # Placeholder for future LTL evaluation logic
+│   │   ├── globalstate.py       # stores relevant globally needed and shared data
+│   │   ├── filter_rule_structure.py   # defines Filter_Rule class
 │   │   └── pm4py_lookup.py      # stores PM4PY lookup table
 │   ├── __init__.py              # Marks backend as a Python package
 │   ├── main.py                  # FastAPI entry point
@@ -50,16 +51,16 @@ ltl/
 │   │   │   ├── AppGuide.vue
 │   │   │   ├── AppHeader.vue
 │   │   │   ├── AppSidebar.vue
+│   │   │   ├── AppVisualization.vue
+│   │   │   ├── MapColumns.vue
 │   │   │   ├── SwitchButton.vue
 │   │   │   └── UploadWindow.vue
 │   │   └── views/
 │   │       ├── MainView.vue
-│   │       ├── MapColumnsView.vue
-│   │       ├── VisualizeView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
 ├── testing/
-│   └──testing_files             # some event log files for testing
+│   └──test_files                # some event log files for testing
 │   └──integration_tests         # some integration tests of our API
 ├── uploads/                     # Runtime storage for uploaded and mapped event logs
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
@@ -173,13 +174,3 @@ VITE_API_BASE_URL=http://127.0.0.1:8000/api
 ```
 
 All HTTP clients should reference this variable when implemented.
-
-
----
-
-## Development Notes & Next Steps
-
-- **Backend roadmap:** Populate `backend/services/` with LTL evaluation logic and PM4Py integration, then expose additional API endpoints for rule management and analysis.
-- **Frontend roadmap:** Replace placeholder components with production-ready UI, hook the upload widget to the backend API, and build out rule authoring / results visualization flows.
-- **Documentation:** Flesh out `docs/user_manual.md` with real instructions, examples, and screenshots.
-- **Testing:** Introduce automated tests (unit, integration) for both backend and frontend modules.
