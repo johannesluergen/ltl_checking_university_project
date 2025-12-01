@@ -109,3 +109,6 @@ def reset_default_filter_values():
     update_pm4py_lookup_table(efr)
     del efr
     list_of_user_filters = [None, None, None, None, None]
+
+
+REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")

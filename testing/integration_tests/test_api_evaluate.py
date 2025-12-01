@@ -2,6 +2,7 @@ import pathlib
 import pandas as pd
 import pytest
 import copy
+import io
 
 import backend.services.globalstate as globalstate
 from backend.services.filter_rule_structure import Filter_Rule, Extended_Filter_Rule
@@ -64,7 +65,13 @@ def save_and_restore_pm4py_table_after_test():
     original_state = copy.deepcopy(globalstate.pm4py_lookup_table)
     yield
     globalstate.pm4py_lookup_table = original_state
-
+    
+@pytest.fixture
+def ensure_fresh_current_log_and_mapping():
+    globalstate.current_log = pd.DataFrame()
+    globalstate.log_column_mapping = {}
+    yield
+    
 def test_error_msg_on_no_log_uploaded():
     response = client.get(ENDPOINT)
     data = response.json()
@@ -149,7 +156,7 @@ def test_can_call_all_base_functions_successfully_and_not_too(
     gplt = globalstate.pm4py_lookup_table
     print("\nCan we call all base functions as leafs? Do their NOTs give the exact opposite return"
         "?\n")
-    
+        
     for key in gplt:
         print(f"Checking {key}: ",end="")
     
@@ -267,3 +274,199 @@ def test_can_call_all_base_functions_successfully_and_not_too(
     data = response.json()
     print(f"Expect 500 Server Error:\n{data}\n")
     assert response.status_code == 500
+    
+    
+"""
+it is not practically possible to check semantically correct results for all combinations of
+input logs and filters. But we try to test a couple at least which involve AND and OR
+and give semantically correct results.
+"""
+def test_semantics_1(save_and_restore_pm4py_table_after_test,ensure_fresh_current_log_and_mapping):
+    csv_test_content = """
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,continued,bush
+1,anna,2010-01-03 00:00:00,ended,
+2,Pablo,2011-01-01 00:00:00,started,stone
+2,arnault,2011-01-02 00:00:00,continued,bush
+2,Michael,2011-01-03 00:00:00,ended,something
+3,Picasso,2012-01-01 00:00:00,started,meat
+3,Trump,2012-01-02 00:00:00,continued,
+3,biden,2012-01-03 00:00:00,ended,food
+4,Eva,2012-01-01 00:00:00,started,meat
+4,,2012-01-02 00:00:00,continued,
+4,lee,2012-01-03 00:00:00,ended,food
+"""
+    
+    # this test csv has certain interesting properties we wish to see recognized when testing
+    # semantics: The variant <started, continued, ended> is theoretically omnipresent 
+    # (min coverage percentage 100%). But case_id 4 has an empty/null value for resource/actor,
+    # so we expect this event to get cleaned, leaving only <started,ended> behind so case_id 4
+    # should not be covered by a min_coverage of over 50%. All other cases would; but we set
+    # a time filter 2011 - 2013 so that case_id 1 should not be included in the AND
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    response = client.put("/api/filter-rule/currently-active", json={
+            "type_of_node": "AND",
+            "filter_rule_name": "",
+            "required_params": {},
+            "children": [
+                {
+                "type_of_node": "leaf",
+                "children": [],
+                "required_params": {"min_coverage_percentage": 0.5},
+                "filter_rule_name": "filter_variants_by_coverage_percentage"
+                },
+                {
+                "type_of_node": "leaf",
+                "children": [],
+                "required_params": {"mode": "events", "dt1":"2011-01-01 00:00:00",
+                                    "dt2":"2013-01-01 00:00:00"},
+                "filter_rule_name": "filter_time_range"
+                }
+            ]
+            })
+    assert response.status_code == 204
+    
+    response = client.get(ENDPOINT)
+    data = response.json()
+    print(data)
+    assert response.status_code == 200
+    
+    # check: Does our cleaning work as expected? Several rows have NULL values in 
+    # non-key column "additional_info", but only one row is missing a key column
+    # value. So the length of filtered_log should be one less.
+    assert (len(globalstate.current_log)-1) == len(globalstate.filtered_log)
+    
+    # check: does response body have the correct format?
+    # data should be a JSON of a list of Python dicts, so we check
+    # individual dict entries by looping through the list
+    for row in data:
+        assert set(row.keys()) == {globalstate.log_column_mapping["case_id"], "Satisfied?"}
+        # each case has a correct entry in Satisfied?
+        assert row["Satisfied?"] in {"SAT","NSAT"}
+        
+    # check same structure (columns!) without filtered_log's extra "Satisfied?"
+    filtered_columns = set(globalstate.filtered_log.columns)
+    filtered_columns.remove("Satisfied?") # will raise KeyError if Satisfied not present
+    assert set(globalstate.current_log.columns) == filtered_columns
+    
+    # further checking the output: We expect length 4 because four unique case_ids
+    # and all original case_ids should appear
+    helper_set = {"1","2","3","4"}
+    assert len(data)==4
+    for row in data:
+        assert row[globalstate.log_column_mapping["case_id"]] in helper_set
+        helper_set.remove(row[globalstate.log_column_mapping["case_id"]])
+    del helper_set
+    
+    # NOW CHECK SEMANTICS: We expect only case_ids "2" and "3" to be SAT
+    for row in data:
+        if row[globalstate.log_column_mapping["case_id"]] in {"2","3"}:
+            assert row["Satisfied?"] == "SAT"
+        else:
+            assert row["Satisfied?"] == "NSAT"
+            
+def test_semantics_2(save_and_restore_pm4py_table_after_test,ensure_fresh_current_log_and_mapping):
+    csv_test_content = """
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,paused,bush
+1,anna,2010-01-03 00:00:00,resumed,
+2,Pablo,2011-01-01 00:00:00,started,stone
+2,arnault,2011-01-02 00:00:00,continued,bush
+2,Michael,2011-01-03 00:00:00,ended,something
+2,Angelo,2011-01-04 00:00:00,reinstated,
+3,Picasso,2012-01-01 00:00:00,started,meat
+3,Trump,2012-01-02 00:00:00,continued,
+3,biden,2012-01-03 00:00:00,ignored,food
+4,Eva,2012-01-01 00:00:00,started,meat
+4,,2012-01-02 00:00:00,continued,
+4,lee,2012-01-03 00:00:00,ended,food
+"""
+    # The idea is that test filter_variants is only satisfied by caseNr 1, filter_prefixes by 2
+    # and filter_eventually_follows_relation by 3. We OR them and expect SAT = {1,2,3}
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    response = client.put("/api/filter-rule/currently-active", json={
+        "type_of_node": "OR",
+        "required_params": {},
+        "filter_rule_name": "",
+        "children": [
+            {
+            "type_of_node": "leaf",
+            "required_params": {"variants": [["started","paused","resumed"]], "retain": True},
+            "filter_rule_name": "filter_variants",
+            "children": []
+            },
+            {
+            "type_of_node": "OR",
+            "required_params": {},
+            "filter_rule_name": "",
+            "children": [
+                {
+                "type_of_node": "leaf",
+                "required_params": {"activity": "reinstated", "strict": True, "first_or_last": 
+                                    "first"},
+                "filter_rule_name": "filter_prefixes",
+                "children": []
+                },
+                {
+                "type_of_node": "leaf",
+                "required_params": {"retain": True, "relations": [["started","ignored"]]},
+                "filter_rule_name": "filter_eventually_follows_relation",
+                "children": []
+                }
+            ]
+            }
+        ]
+    })
+    
+    assert response.status_code == 204
+    
+    response = client.get(ENDPOINT)
+    data = response.json()
+    print(data)
+    assert response.status_code == 200
+    
+    # check: Does our cleaning work as expected? One row with key column NULL
+    assert (len(globalstate.current_log)-1) == len(globalstate.filtered_log)
+    
+    # check: does response body have the correct format?
+    # data should be a JSON of a list of Python dicts, so we check
+    # individual dict entries by looping through the list
+    for row in data:
+        assert set(row.keys()) == {globalstate.log_column_mapping["case_id"], "Satisfied?"}
+        # each case has a correct entry in Satisfied?
+        assert row["Satisfied?"] in {"SAT","NSAT"}
+        
+    # check same structure (columns!) without filtered_log's extra "Satisfied?"
+    filtered_columns = set(globalstate.filtered_log.columns)
+    filtered_columns.remove("Satisfied?") # will raise KeyError if Satisfied not present
+    assert set(globalstate.current_log.columns) == filtered_columns
+    
+    # further checking the output: we cant expect uniqueness though, because
+    # eventually follows(strict) results in last activity being NSAT whereas
+    # the rest of case_id 2 is SAT. That is a valid output for the underlying semantics
+    assert {row[globalstate.log_column_mapping["case_id"]] for row in data} == {"1","2","3","4"}
+    
+    # NOW CHECK SEMANTICS: We expect only case_ids "1" and "3" to be SAT,
+    # 4 to be NSAT, and 2 to be both (because the filter resulted in a valid subset)
+    res_set = {"SAT","NSAT"}
+    
+    for row in data:
+        if row[globalstate.log_column_mapping["case_id"]] in {"1","3"}:
+            assert row["Satisfied?"] == "SAT"
+        elif row[globalstate.log_column_mapping["case_id"]] == "2":
+            assert row["Satisfied?"] in res_set
+            res_set.remove(row["Satisfied?"])
+        else:
+            assert row["Satisfied?"] == "NSAT"
+           
+           
