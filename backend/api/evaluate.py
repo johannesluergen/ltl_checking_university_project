@@ -14,7 +14,8 @@ from pandas import DataFrame
 import backend.services.globalstate as globalstate
 from backend.services.filter_rule_structure import Filter_Rule
 
-REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")
+# ("case_id", "activity", "timestamp", "resource")
+REQUIRED_MAPPING_KEYS = globalstate.REQUIRED_MAPPING_KEYS
 
 router = APIRouter(prefix="/api/evaluate", tags=["evaluate"])
 
@@ -148,14 +149,15 @@ def evaluate():
     # clean up current_log and drop ALL rows containing a null value IN KEY COLUMNS ONLY
     # (we do this so we dont run into headache later when applying pm4py filter rules)
     clean_log = globalstate.current_log.copy()
-    required_columns = {mapping_cols[x] for x in REQUIRED_MAPPING_KEYS}
+    required_columns = list({mapping_cols[x] for x in REQUIRED_MAPPING_KEYS})
     clean_log.dropna(subset=required_columns, inplace=True)
     # also, some additional cleaning:
     # PM4PY filter functions expect the case_id column to be of type str
     clean_log[mapping_cols["case_id"]] = clean_log[mapping_cols["case_id"]].astype(str)
-    # PM4PY filter functions expect the timestamp column to be of type datetime
-    clean_log[mapping_cols["timestamp"]] = pd.to_datetime(clean_log[mapping_cols["timestamp"]])
-
+    # PM4PY filter functions expect the timestamp column to be of type datetime (TIME-ZONE AWARE]
+    clean_log[mapping_cols["timestamp"]] = pd.to_datetime(
+        clean_log[mapping_cols["timestamp"]], utc=True
+    )
     _ensure_columns_exist(clean_log, mapping_cols)
 
     # calculate SAT subset of log with filtering

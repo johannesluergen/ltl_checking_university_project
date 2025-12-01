@@ -151,10 +151,12 @@ async def upload_eventlog(file: UploadFile = File(...)):
                 sep=delimiter,
                 on_bad_lines="skip",
             )
-            # reset log_column_mapping, cause new uploaded log means old mapping outdated
+
+            # reset some globalstate variables, cause new uploaded log means old stuff outdated
             globalstate.log_column_mapping = {}
             globalstate.current_file_path = str(temp_path)
             globalstate.current_file_type = "csv"
+            globalstate.reset_default_filter_values()
 
             return {
                 "mapping_required": True,
@@ -174,10 +176,11 @@ async def upload_eventlog(file: UploadFile = File(...)):
         )
         globalstate.current_log = _normalize_xes_columns(pm4py.convert_to_dataframe(xes_log))
         detected_columns = sorted(list(globalstate.current_log.columns))
-        # reset log_column_mapping, cause new uploaded log means old mapping outdated
+        # reset some globalstate variables, cause new uploaded log means old stuff outdated
         globalstate.log_column_mapping = {}
         globalstate.current_file_path = str(temp_path)
         globalstate.current_file_type = "xes"
+        globalstate.reset_default_filter_values()
 
         return {
             "mapping_required": True,

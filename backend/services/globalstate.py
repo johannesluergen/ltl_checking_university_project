@@ -68,3 +68,47 @@ currently_active_filter_with_params = Extended_Filter_Rule(
 )
 
 list_of_user_filters = [None, None, None, None, None]
+
+
+# we moved this func to globalstate because it makes more sense
+def update_pm4py_lookup_table(efr: Extended_Filter_Rule):
+    """
+    This helper functions assumes that efr is a valid Extended_Filter_Rule and therefore has clean
+    and valid parameter data. This function then recursively writes all parameter values into our
+    global pm4py_lookup_table so that the mapped values of needed parameters are updated.
+    """
+
+    if (efr.type_of_node == "and") or (efr.type_of_node == "or"):
+        update_pm4py_lookup_table(efr.children[0])
+        update_pm4py_lookup_table(efr.children[1])
+    elif efr.type_of_node == "not":
+        update_pm4py_lookup_table(efr.children[0])
+    else:  # must be a leaf node now
+        pm4py_lookup_table[efr.filter_rule_name]["required_params_mapping"].update(
+            efr.required_params
+        )
+
+
+def reset_default_filter_values():
+    """
+    this function resets everything related to FILTERS to default settings.
+    Should be called whenever a new LOG is uploaded successfully.
+    """
+    global currently_active_filter, currently_active_filter_with_params, list_of_user_filters
+
+    currently_active_filter = Filter_Rule(
+        type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
+    )
+    efr = Extended_Filter_Rule(  # temp helper variable
+        type_of_node="LeAf",
+        filter_rule_name="no_filter_at_all",
+        children=[],
+        required_params={"all_cases_satisfy_this_rule": True},
+    )
+    currently_active_filter_with_params = efr
+    update_pm4py_lookup_table(efr)
+    del efr
+    list_of_user_filters = [None, None, None, None, None]
+
+
+REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")
