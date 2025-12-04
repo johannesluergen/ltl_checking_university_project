@@ -70,8 +70,24 @@ def _helper_evaluate(log: DataFrame, mapping_cols: Dict[str, str], fr: Filter_Ru
             )
 
         del needed_params
+
         # call the callable by unpacking actual_params dict
-        return globalstate.pm4py_lookup_table[fr.filter_rule_name]["callable"](**actual_params)
+        res_log = globalstate.pm4py_lookup_table[fr.filter_rule_name]["callable"](**actual_params)
+
+        # we need this extra step since some pm4py base functions have, for our purposes,
+        # unfortunate behaviour. For example, the "filter_between" function is meant to return
+        # subtraces of cases if they are between two edge activities. If the edge activities were
+        # a and d, and case_101 had five events a,b,c,d,e. Our approach would want the SAT
+        # subset of case_101 to be {a,b,c,d}, and NSAT={e}. However, the pm4py function returns
+        # an "edited case_id subtrace", so for example case_101##@@.. = {a,b,c,d}
+        # This breaks our SAT/NSAT filtering logic which is meant to keep all original events
+        # (that dont have null values in key columns) and append them with a "Satisfied?" value.
+        #
+        # So we need an extra cleanup step to avoid nonsensically duplicating rows/events
+        res_log[mapping_cols["case_id"]] = res_log[mapping_cols["case_id"]].apply(
+            lambda x: x.split("##@@")[0] if "##@@" in x else x
+        )
+        return res_log
 
 
 def _case_ids_to_numeric(series: pd.Series) -> pd.Series:

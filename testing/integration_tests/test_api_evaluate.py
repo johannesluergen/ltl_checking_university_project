@@ -59,6 +59,19 @@ def set_current_log_to_example_csv_and_provide_mapping(
         yield
         # extra cleanup
         globalstate.log_column_mapping = {}
+        
+@pytest.fixture
+def set_current_log_to_exampleFile_csv_and_provide_mapping():
+    globalstate.current_log = pd.read_csv(TEST_DIR / "exampleFile.csv")
+    globalstate.log_column_mapping = {
+        "case_id" : "case:concept:name",
+        "activity" : "action",
+        "timestamp" : "time:timestamp",
+        "resource" : "actor"
+    }
+    yield
+    globalstate.current_log = pd.DataFrame()
+    globalstate.log_column_mapping = {}
 
 @pytest.fixture
 def save_and_restore_pm4py_table_after_test():
@@ -469,4 +482,53 @@ caseNr,actor,time,activity,additional_info
         else:
             assert row["Satisfied?"] == "NSAT"
            
-           
+def test_no_weird_case_ids(
+    save_and_restore_pm4py_table_after_test,
+    set_current_log_to_exampleFile_csv_and_provide_mapping
+    ):
+    print("\nChecking: No more weird ##@@ case_ids?  ",end="")
+    # when manually testing, we found this filter to produce weird, changed case_id values, at
+    # least in the SAT subset. This also produced duplicate rows/events in the filtered_log.
+    # We modified the evaluate helper function and with this test verify that everything works as
+    # expected now.
+    test_filter_dict = {
+        "type_of_node": "leaf",
+        "children": [],
+        "filter_rule_name": "filter_between",
+        "required_params": {"act1": ["posted"],"act2": ["commented"]}
+    }
+    
+    response = client.put("/api/filter-rule/currently-active", json=test_filter_dict)
+    assert response.status_code == 204
+    
+    response = client.get(ENDPOINT) # now call evaluate
+    data = response.json()
+    assert response.status_code == 200
+    
+    # check: The filtered log should contain the exact same number of rows with this log
+    assert len(globalstate.current_log) == len(globalstate.filtered_log)
+    # it should have the same structure (columns!) without filtered_log's extra "Satisfied?"
+    filtered_columns = set(globalstate.filtered_log.columns)
+    filtered_columns.remove("Satisfied?") # will raise KeyError if Satisfied not present
+    assert set(globalstate.current_log.columns) == filtered_columns
+    
+    # semantics check: For the exampleFile log, only case_id 101 and 114 have SAT
+    # subtraces. They both also have events that are not included, so they should be both
+    # SAT and NSAT. All others should be purely NSAT.
+    _101_set = {"SAT","NSAT"}
+    _114_set = {"SAT","NSAT"}
+    for row in data:
+        if row[globalstate.log_column_mapping["case_id"]] == "101":
+            value = row["Satisfied?"]
+            assert value in _101_set
+            _101_set.remove(value)
+        elif row[globalstate.log_column_mapping["case_id"]] == "114":
+            value = row["Satisfied?"]
+            assert value in _114_set
+            _114_set.remove(value)
+        else:
+            assert row["Satisfied?"] == "NSAT"
+    
+    print("Okay\n")
+    # show data
+    print(data)

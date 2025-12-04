@@ -86,7 +86,7 @@ pm4py_lookup_table = {
             "Filters cases that have a start activity in the provided list."
             "\n\n"
             "Required Parameters:\n"
-            "- activities – Collection of start activities (list or set of string values).\n"
+            "- activities – Collection of start activities (list or set (JSON: array) of string values).\n"
             "- retain (bool) – If True, retains the traces containing the given start activities; if False, drops the traces."
         ),
         "required_params_mapping": {"activities": None, "retain": None},
@@ -98,7 +98,7 @@ pm4py_lookup_table = {
             "Filters cases that have an end activity in the provided list."
             "\n\n"
             "Required Parameters:\n"
-            "- activities – Collection of end activities (list or set of string values).\n"
+            "- activities – Collection of end activities (list or set (JSON: array) of string values).\n"
             "- retain (bool) – If True, retains the traces containing the given end activities; if False, drops the traces."
         ),
         "required_params_mapping": {"activities": None, "retain": None},
@@ -111,7 +111,7 @@ pm4py_lookup_table = {
             "\n\n"
             "Required Parameters:\n"
             "- attribute_key (str) – Attribute to filter.\n"
-            "- values – Admitted or forbidden values (list or set of string values).\n"
+            "- values – Admitted or forbidden values (list or set (JSON: array) of string values).\n"
             "- level (str) – Specifies how the filter should be applied ('case' filters the cases where at least one occurrence happens; 'event' filters the events, potentially trimming the cases).\n"
             "- retain (bool) – Specifies if the values should be kept or removed."
         ),
@@ -135,7 +135,7 @@ pm4py_lookup_table = {
             "\n\n"
             "Required Parameters:\n"
             "- attribute_key (str) – Attribute to filter.\n"
-            "- values – Collection of values to filter (list or set of string values).\n"
+            "- values – Collection of values to filter (list or set (JSON: array) of string values).\n"
             "- retain (bool) – Boolean value indicating whether to keep or discard matching traces."
         ),
         "required_params_mapping": {"attribute_key": None, "values": None, "retain": None},
@@ -197,11 +197,11 @@ pm4py_lookup_table = {
     },
     "filter_between": {
         "description": (
-            'Finds all the sub-cases leading from an event with activity "act1" to an event with activity "act2" in the log, and returns a log containing only them.\n\nExample:\nLog A B C D E F A B E F C A B F C B C B E F C\nact1 = {"B"} act2 = {"C"}\nReturned sub-cases: B C (from the first case) B E F C (from the second case) B F C (from the third case) B C (from the third case) B E F C (from the third case)'
+            'Finds all the sub-cases leading from an event with activity "act1" to an event with activity "act2" in the log (inclusive), and returns a log containing only them.\n\nExample:\nLog A B C D E F A B E F C A B F C B C B E F C\nact1 = {"B"} act2 = {"C"}\nReturned sub-cases: B C (from the first case) B E F C (from the second case) B F C (from the third case) B C (from the third case) B E F C (from the third case)'
             "\n\n"
             "Required Parameters:\n"
-            "- act1 – List or set of Source activity strings.\n"
-            "- act2 – List or set of Target activity strings."
+            "- act1 – List or set (JSON: array) of Source activity strings.\n"
+            "- act2 – List or set (JSON: array) of Target activity strings."
         ),
         "required_params_mapping": {"act1": None, "act2": None},
         "required_params_types": {"act1": "list_or_set_of_str", "act2": "list_or_set_of_str"},
