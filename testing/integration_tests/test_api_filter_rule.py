@@ -2,6 +2,7 @@ import pathlib
 import pandas as pd
 import pytest
 import copy
+import io
 
 import backend.services.globalstate as globalstate
 from fastapi.testclient import TestClient
@@ -78,6 +79,16 @@ def invalid_test_filter_dict():
         ]
     }
     
+@pytest.fixture
+def non_empty_current_log():
+    csv_test_content="""
+a,b
+0,1
+"""
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    yield
+    globalstate.current_log = pd.DataFrame()
+    
 def test_can_get_currently_active_even_before_first_put():
     print("\n")
     """Should be default values"""
@@ -102,8 +113,22 @@ def test_can_get_currently_active_even_before_first_put():
     assert efr.filter_rule_name == "no_filter_at_all"
     assert len(efr.required_params) == 1
     assert efr.required_params["all_cases_satisfy_this_rule"] == True
+   
+def test_cant_update_currently_active_on_empty_current_log(valid_test_filter):
+    response = client.put(BASE_ENDPOINT+"/currently-active", 
+        # need to model dump because test client auto conversion to JSON expects Python dict
+        json = valid_test_filter.model_dump()
+        )
+    assert response.status_code == 400
+    assert "Log must be uploaded before" in response.json()["detail"]
     
-def test_can_update_currently_active_with_correct_rule(valid_test_filter):
+def test_cant_store_user_filter_on_empty_current_log(valid_test_filter):
+    response = client.post(BASE_ENDPOINT+"/store-new-user-filter",
+            json = valid_test_filter.model_dump())
+    assert response.status_code == 400
+    assert "Log must be uploaded before posting" in response.json()["detail"]
+
+def test_can_update_currently_active_with_correct_rule(valid_test_filter, non_empty_current_log):
     print("\n")
     response = client.put(BASE_ENDPOINT+"/currently-active", 
         # need to model dump because test client auto conversion to JSON expects Python dict
@@ -124,7 +149,7 @@ def test_can_update_currently_active_with_correct_rule(valid_test_filter):
     returned_fr = Filter_Rule(**get_response.json())
     assert returned_fr == valid_test_filter.to_regular_Filter_Rule()
     
-def test_get_error_on_bad_filter_syntax(invalid_test_filter_dict):
+def test_get_error_on_bad_filter_syntax(invalid_test_filter_dict, non_empty_current_log):
     print("\n")
     response = client.put(BASE_ENDPOINT+"/currently-active", json = invalid_test_filter_dict)
         
@@ -146,7 +171,7 @@ def _give_default_values(expected_type):
     else:
         return 5
         
-def test_all_custom_pydantic_validators():
+def test_all_custom_pydantic_validators(non_empty_current_log):
     """
     We have certain custom types needed for our pm4py functions. We check if they give
     appropriate error messages. They all should trigger when we pass an int to them, 
@@ -187,7 +212,12 @@ def test_overview():
     #             JSON in the console..
  
  
-def test_list_of_five_user_filters(valid_test_filter, invalid_test_filter_dict):
+def test_list_of_five_user_filters(
+    valid_test_filter,
+    invalid_test_filter_dict, 
+    non_empty_current_log
+    ):
+    
     print("\n")
     
     for x in {-1,5,100}:
@@ -272,3 +302,46 @@ def test_list_of_five_user_filters(valid_test_filter, invalid_test_filter_dict):
     ls = (client.get(BASE_ENDPOINT+"/list-of-user-filters")).json()
     assert len(ls) == 5
     print(f"{ls}\n")
+    
+def test_error_on_bad_attribute_key(non_empty_current_log):
+    filter_dict = { # should be well-formed apart from non-existent attribute_key
+        "type_of_node": "leaf",
+        "children": [],
+        "filter_rule_name": "filter_log_relative_occurrence_event_attribute",
+        "required_params": {
+            "min_relative_stake": 0.1,
+            "attribute_key": "c",
+            "level": "cases"
+        }
+    }
+    
+    # should not be able to put this filter as new currently_active
+    response = client.put(BASE_ENDPOINT+"/currently-active", json = filter_dict)
+    assert response.status_code == 400
+    assert "is not a valid attribute_key!" in response.json()["detail"]
+    
+    # should also not be able to store this filter
+    response = client.post(BASE_ENDPOINT+"/store-new-user-filter",json = filter_dict)
+    assert response.status_code == 400
+    assert "is not a valid attribute_key!" in response.json()["detail"]
+    
+def test_success_on_good_attribute_key(non_empty_current_log):
+    filter_dict = { # "b" is a valid column name
+        "type_of_node": "leaf",
+        "children": [],
+        "filter_rule_name": "filter_log_relative_occurrence_event_attribute",
+        "required_params": {
+            "min_relative_stake": 0.1,
+            "attribute_key": "b",
+            "level": "cases"
+        }
+    }
+    
+    # should be able to put this filter as new currently_active
+    response = client.put(BASE_ENDPOINT+"/currently-active", json = filter_dict)
+    assert response.status_code == 204
+    
+    # should be able to store this filter
+    response = client.post(BASE_ENDPOINT+"/store-new-user-filter",json = filter_dict)
+    assert response.status_code == 201
+    
