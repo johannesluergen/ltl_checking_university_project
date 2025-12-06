@@ -24,13 +24,9 @@ Current usage:
     has values "SAT" or "NSAT"
 - log_column_mapping: dict mapping actual column names to standardized names needed
     for our filtering functionality
-
-- SINCE SPRINT TWO:
 - pm4py_lookup_table reference (see pm4py_lookup.py for details)
 - currently_active_filter (see filter_rule_structure for data structure details)
-
-Possible future usage:
-- Hold currently saved user filter queries
+- ...
 
 Modules throughout the backend can import this module to:
 - Access and mutate shared objects
@@ -69,6 +65,14 @@ currently_active_filter_with_params = Extended_Filter_Rule(
 
 list_of_user_filters = [None, None, None, None, None]
 
+"""
+# case_id_categories: {"pure_SAT", "pure_NSAT", "mixed"}
+# This makes it easy to find cases who have events
+# in SAT and in NSAT (so are partially covered by the filter)
+# gets updated on calling evaluate (because filtered_log is base), and reset on uploading a new log
+"""
+case_id_category_mapping = {}
+
 
 # we moved this func to globalstate because it makes more sense
 def update_pm4py_lookup_table(efr: Extended_Filter_Rule):
@@ -95,6 +99,7 @@ def reset_default_filter_values():
     Should be called whenever a new LOG is uploaded successfully.
     """
     global currently_active_filter, currently_active_filter_with_params, list_of_user_filters
+    global case_id_category_mapping, filtered_log
 
     currently_active_filter = Filter_Rule(
         type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
@@ -109,6 +114,8 @@ def reset_default_filter_values():
     update_pm4py_lookup_table(efr)
     del efr
     list_of_user_filters = [None, None, None, None, None]
+    case_id_category_mapping = {}
+    filtered_log = pd.DataFrame()
 
 
 REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")

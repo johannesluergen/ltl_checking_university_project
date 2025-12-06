@@ -85,17 +85,69 @@ def ensure_fresh_current_log_and_mapping():
     globalstate.log_column_mapping = {}
     yield
     
+# not a fixture, but a helper function that is meant to be called whenever you do a regular
+# evaluate check to also check the expanded viewitems
+def _assert_expanded_view_and_case_id_categories_also_correct(expect_error: bool = False):
+    expanded_response = client.get(ENDPOINT+"expanded")
+    if expect_error:
+        assert expanded_response.status_code == 400
+    else:
+        expanded_data = expanded_response.json()
+        assert expanded_response.status_code == 200
+        # right format
+        expected_columns = {globalstate.log_column_mapping[x] for x in
+            globalstate.REQUIRED_MAPPING_KEYS} | {"Satisfied?"} # set union
+        for row in expanded_data:
+            actual_columns = set(row.keys())
+            assert expected_columns == actual_columns
+        # right length: Should contain exactly as many rows as filtered_log AND
+        # not contain duplicates
+        assert len(globalstate.filtered_log) == len(expanded_data) == len(
+            globalstate.filtered_log.drop_duplicates()
+        )
+        # assert correct sortedness: When we pass through data from top to bottom, the following
+        # invariant must hold: case_id(n+1) > case_id(n) OR timestamp(n+1) >= timestamp(n) on
+        # same case_id
+        # Because the result should be ordered first-oder by case id, ascending
+        # and second-order by timestamp, ascending
+        case_id_column = globalstate.log_column_mapping["case_id"]
+        timestamp_column = globalstate.log_column_mapping["timestamp"]
+        for i,row in enumerate(expanded_data):
+            if i == (len(expanded_data) - 1): # last entry in list must not be checked
+                continue
+            assert (expanded_data[i+1][case_id_column] > row[case_id_column]) or (
+                (expanded_data[i+1][timestamp_column] >= row[timestamp_column]) and(
+                (expanded_data[i+1][case_id_column] == row[case_id_column])
+                )
+            )
+            
+        # now we also check case_id_category mappings. We dont check semantics, but whether
+        # the case_id_category_mapping is syntactically well-formed.
+        # are exactly the same case_ids (keys) in the mapping as in the filtered_log?
+        assert set(globalstate.case_id_category_mapping.keys()) == set(
+            globalstate.filtered_log[case_id_column].unique()
+        )
+        # are values valid of mapping valid
+        for key in globalstate.case_id_category_mapping:
+            assert globalstate.case_id_category_mapping[key] in {
+                "pure_SAT","pure_NSAT","mixed"
+            }
+       
+            
+
 def test_error_msg_on_no_log_uploaded():
     response = client.get(ENDPOINT)
     data = response.json()
     print(data)
     assert response.status_code == 400
+    _assert_expanded_view_and_case_id_categories_also_correct(expect_error = True)
     
 def test_error_msg_on_no_column_mapping(set_current_log_to_example_csv):
     response = client.get(ENDPOINT)
     data = response.json()
     print(data)
     assert response.status_code == 400
+    _assert_expanded_view_and_case_id_categories_also_correct(expect_error = True)
     
 def test_successful_call(set_current_log_to_example_csv_and_provide_mapping):   
     response = client.get(ENDPOINT)
@@ -113,6 +165,7 @@ def test_successful_call(set_current_log_to_example_csv_and_provide_mapping):
     
     # the example csv should only contain nine unique case_ids
     assert len(data) == 9
+    _assert_expanded_view_and_case_id_categories_also_correct()
 
 
 """
@@ -188,7 +241,10 @@ def test_can_call_all_base_functions_successfully_and_not_too(
             })
         assert response.status_code == 204
         
-        # now call evaluate and expect a successful return
+        # check evaluate (expanded)
+        _assert_expanded_view_and_case_id_categories_also_correct()
+        
+        # now call evaluate (regular) and expect a successful return
         response = client.get(ENDPOINT)
         data = response.json()
         # print(data)
@@ -230,7 +286,10 @@ def test_can_call_all_base_functions_successfully_and_not_too(
             })
         assert response.status_code == 204
         
-        # now call evaluate and expect a successful return
+        # check evaluate (expanded)
+        _assert_expanded_view_and_case_id_categories_also_correct()
+        
+        # now call evaluate (regular) and expect a successful return
         response = client.get(ENDPOINT)
         data = response.json()
         # print(data)
@@ -344,6 +403,10 @@ caseNr,actor,time,activity,additional_info
             })
     assert response.status_code == 204
     
+    # check evaluate (expanded)
+    _assert_expanded_view_and_case_id_categories_also_correct()
+    
+    # check regular evaluate
     response = client.get(ENDPOINT)
     data = response.json()
     print(data)
@@ -382,6 +445,19 @@ caseNr,actor,time,activity,additional_info
             assert row["Satisfied?"] == "SAT"
         else:
             assert row["Satisfied?"] == "NSAT"
+            
+    # further check semantics: Is case_id_category_mapping right?
+    assert set(globalstate.case_id_category_mapping.keys()) == {"1","2","3","4"}
+    for x in {"2","3"}:
+        assert globalstate.case_id_category_mapping[x] == "pure_SAT"
+    for x in {"1","4"}:
+        assert globalstate.case_id_category_mapping[x] == "pure_NSAT"
+        
+    # is following endpoint callable and gets the right data?
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    print(f"Case_id_categories: Should be \n2,3: pure_SAT"
+        f"\n1,4: pure_NSAT\nActual:\n{response.json()}")
             
 def test_semantics_2(save_and_restore_pm4py_table_after_test,ensure_fresh_current_log_and_mapping):
     csv_test_content = """
@@ -443,6 +519,10 @@ caseNr,actor,time,activity,additional_info
     
     assert response.status_code == 204
     
+    # check evaluate (expanded)
+    _assert_expanded_view_and_case_id_categories_also_correct()
+    
+    # check regular evaluate
     response = client.get(ENDPOINT)
     data = response.json()
     print(data)
@@ -481,7 +561,20 @@ caseNr,actor,time,activity,additional_info
             res_set.remove(row["Satisfied?"])
         else:
             assert row["Satisfied?"] == "NSAT"
-           
+            
+    # further check semantics: Is case_id_category_mapping right?
+    assert set(globalstate.case_id_category_mapping.keys()) == {"1","2","3","4"}
+    for x in {"1","3"}:
+        assert globalstate.case_id_category_mapping[x] == "pure_SAT"
+    assert globalstate.case_id_category_mapping["4"] == "pure_NSAT"
+    assert globalstate.case_id_category_mapping["2"] == "mixed"
+    
+    # is following endpoint callable and gets the right data?
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    print(f"Case_id_categories: Should be \n1,3: pure_SAT"
+        f"\n4: pure_NSAT\n2: mixed\nActual:\n{response.json()}")
+    
 def test_no_weird_case_ids(
     save_and_restore_pm4py_table_after_test,
     set_current_log_to_exampleFile_csv_and_provide_mapping
@@ -501,7 +594,11 @@ def test_no_weird_case_ids(
     response = client.put("/api/filter-rule/currently-active", json=test_filter_dict)
     assert response.status_code == 204
     
-    response = client.get(ENDPOINT) # now call evaluate
+    # check evaluate (expanded)
+    _assert_expanded_view_and_case_id_categories_also_correct()
+    
+    # # now call regular evaluate
+    response = client.get(ENDPOINT)
     data = response.json()
     assert response.status_code == 200
     

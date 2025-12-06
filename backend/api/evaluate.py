@@ -5,7 +5,7 @@ an API endpoint that returns the filtered log.
 """
 
 import inspect
-from typing import Dict
+from typing import Dict, List
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException
@@ -145,7 +145,7 @@ def _ensure_columns_exist(df: DataFrame, cols: Dict[str, str]):
 
 
 @router.get("/")
-def evaluate():
+def evaluate(expanded_flag: bool = False):
     """
     this route will compute the filtered_log and return the JSON of a reduced view of it. The
     reduced view will only contain the column that identifies the case (mapping of case_id)
@@ -205,10 +205,234 @@ def evaluate():
     if temp_cols:
         globalstate.filtered_log.drop(columns=temp_cols, inplace=True)
 
-    # the user for now is only interested in a view of filtered_log
-    # consisting of [case_id,Satisfied?]
-    return (
-        globalstate.filtered_log[[mapping_cols["case_id"], "Satisfied?"]]
-        .drop_duplicates()
-        .to_dict(orient="records")
+    # sort the filtered_log for later frontend comfort
+    globalstate.filtered_log = globalstate.filtered_log.sort_values(
+        by=[mapping_cols["case_id"], mapping_cols["timestamp"]], ascending=[True, True]
     )
+
+    # finally, after sorting one can now efficiently pass through log ONCE more and set
+    # case_id_categories (for downstream use cases)
+    # case_id_categories: {"pure_SAT", "pure_NSAT", "mixed"}
+    case_id_column = mapping_cols["case_id"]
+    # reset to empty dict for clean starting state (no ids from older evaluate calls)
+    globalstate.case_id_category_mapping = {}
+    gcicm = globalstate.case_id_category_mapping  # just an abbreviation, this is fine for mutation
+    case_id_idx = globalstate.filtered_log.columns.get_loc(case_id_column)
+    sat_idx = globalstate.filtered_log.columns.get_loc("Satisfied?")
+    for row in globalstate.filtered_log.itertuples(index=False, name=None):
+        # logic: For every case_id, we start and set its value corresponding to Satisfied? value
+        # of first row. Then we move on to the next row, and do nothing if its Satisfied? value is
+        # the same, but change to mixed if it is different.
+        # Once something is mixed it just stays mixed regardless.
+        # After passing through all rows associated with a case_id this guarantees we have its
+        # correct category, and we only need to pass through the data once. Also python dict lookup
+        # is very fast; especially with pre-sorted filtered_log and CPU cache locality it is
+        # approaching O(1), which makes the whole update of the mapping O(n)
+
+        current_category = gcicm.get(row[case_id_idx])
+        # if no entry yey
+        if current_category is None:
+            gcicm[row[case_id_idx]] = "pure_" + row[sat_idx]  # pure_SAT or pure_NSAT
+        # already mixed or same
+        elif (current_category == "mixed") or (current_category == ("pure_" + row[sat_idx])):
+            continue
+        else:  # must be different now, so set to mixed
+            gcicm[row[case_id_idx]] = "mixed"
+
+    # depending on whether this was a regular evaluate or an expanded call, we return different
+    # things
+    if not expanded_flag:
+        return (  # reduced view
+            globalstate.filtered_log[[mapping_cols["case_id"], "Satisfied?"]]
+            .drop_duplicates()
+            .to_dict(orient="records")
+        )
+    else:
+        return globalstate.filtered_log[  # expanded_view
+            [
+                mapping_cols["case_id"],
+                mapping_cols["activity"],
+                mapping_cols["timestamp"],
+                mapping_cols["resource"],
+                "Satisfied?",
+            ]
+        ].to_dict(  # there shouldnt be duplicates with this view, so omit it here for performance
+            orient="records"
+        )  # preserves order
+
+
+@router.get("/expanded")
+def evaluate_expanded():
+    """
+    This route will compute the filtered_log and return the JSON of an expanded view of it. The
+    expanded view will contain FULL TRACE information of cases.
+    Specifically, it will return an ORDERED list of the filtered_log, where entries
+    in the list are the rows/events of the filtered log, which in turn will be JSON objects.
+    They contain all relevant event attributes that are needed to build traces:
+    - case_id column (to be more precise, its mapping)
+    - activity column
+    - timestamp column
+    - resource column (potentially not needed by the frontend for traces)
+    - "Satisfied?" column, which indicates whether the event fulfills the currently_active_filter
+
+    The frontend should keep in mind that the results will ALREADY BE SORTED,
+    in first order by case_id, and in second order by timestamp (both ascending).
+    So trace information can be retrieved from this data very efficiently: If you want the trace of
+    case "C117", just get the first line starting from the top that has case_id C117 and get all
+    entries until you reach the last entry with case_id C117. They will be contiguous and
+    activities will be ordered already from first to last.
+    """
+    return evaluate(expanded_flag=True)
+
+
+@router.get("/case_id_categories")
+def get_case_id_categories():
+    """
+    This route can be called AFTER "api/evaluate/" or "api/evaluate/expanded" has been called.
+    It will return a mapping (Python dict/ JSON object) of the case_id (to be more precise its
+    internal mapping like "caseNumber"), which is the key of the dict, and its "category" (value).
+    The category will be found out on the first evaluate call and can be either:
+    - "pure_SAT" for cases whose whole trace is SAT (all events are SAT)
+    - "pure_NSAT" for cases whose whole trace is NSAT (all events are NSAT)
+    - "mixed" - for cases which have mixed traces, i.e. contain both SAT and NSAT events
+    While case_id_categories are primarily used by the backend to allow a differentiated
+    return of trace variants, we provide this endpoint just in case the frontend has an interest
+    or use case for this information.
+
+    Example output:
+
+        {
+            "A110": "pure_SAT",
+            "A111": "pure_NSAT",
+            "B110": "mixed",
+            "B113": "pure_SAT"
+        }
+    """
+    if not (len(globalstate.filtered_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="No case_id categories yet, please call "
+            "'api/evaluate/' or 'api/evaluate/expanded' first.",
+        )
+    return globalstate.case_id_category_mapping
+
+
+def _get_trace_of_case(ref_case_id: str) -> List[str]:
+    """This helper function retrieves the trace for ref_case_id. A trace (to give pm4py functions)
+    is a list of strings, which are the activity names in order of their occurrence. This
+    helper function should only be called AFTER evaluate has been called and we have a valid
+    AND sorted filtered_log."""
+    trace = []
+    case_id_idx = globalstate.filtered_log.columns.get_loc(
+        globalstate.log_column_mapping["case_id"]
+    )
+    activity_idx = globalstate.filtered_log.columns.get_loc(
+        globalstate.log_column_mapping["activity"]
+    )
+
+    found_case = False
+    for row in globalstate.filtered_log.itertuples(index=False, name=None):
+        if (row[case_id_idx] != ref_case_id) and (not found_case):
+            continue
+        elif (row[case_id_idx] == ref_case_id) and (not found_case):
+            # this must be the first entry of the wanted case (earliest timestamp)
+            trace.append(row[activity_idx])
+            found_case = True
+        elif (row[case_id_idx] == ref_case_id) and found_case:
+            # this is the next entry of the wanted case
+            trace.append(row[activity_idx])
+        elif (row[case_id_idx] != ref_case_id) and found_case:
+            # this means we are on the first entry AFTER our wanted case and should exit the loop
+            break
+
+    # now we have the trace
+    return trace
+
+
+@router.get("/{category}-variants-of-case-{ref_case_id}")
+def get_variants_of_category(category: str, ref_case_id: str):
+    """
+    This get route has two path parameters: category and case_id. It will always return a list of
+    case IDs (which are strings). The list will be empty only when there are no cases in our
+    filtered_log that are of the same variant as the given ref_case_id (the reference) and are in
+    the requested category. The category must be exactly one of the following four string values:
+    - "pure_SAT" (returns case IDs that are of the same variant with ALL events in SAT)
+    - "pure_NSAT" (returns case IDs that are of the same variant with ALL events in NSAT)
+    - "mixed" (returns case IDs that are of the same variant with some events in SAT, some in NSAT)
+    - "all" (simply returns ALL case IDs that are of the same variant without looking at SAT/NSAT)
+
+    The ref_case_id must obviously be included in the filtered_log. Since we are looking at
+    SAT/NSAT values and need a filtered_log this endpoint should also not be called before
+    "GET /api/evaluate/" or "GET /api/evaluate/expanded" have been called.
+
+    Here are four examples of valid endpoint call strings, provided "A110" is a case_id in our log:
+
+    - "api/evaluate/all-variants-of-case-A110"
+    - "api/evaluate/mixed-variants-of-case-A110"
+    - "api/evaluate/pure_SAT-variants-of-case-A110"
+    - "api/evaluate/pure_NSAT-variants-of-case-A110"
+    """
+
+    VALID_CATEGORIES = {"all", "mixed", "pure_SAT", "pure_NSAT"}
+
+    # first check: Do we even have a filtered_log (which means evaluate has been called before)
+    if not (len(globalstate.filtered_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="Please call /api/evaluate/ or /api/evaluate/"
+            "expanded first, need a filtered_log for this endpoint.",
+        )
+
+    # second check: category ok?
+    if category not in VALID_CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{category} is not a valid category! Needs to" f" be in {VALID_CATEGORIES}",
+        )
+
+    # third check: ref_case_id okay?
+    if globalstate.case_id_category_mapping.get(ref_case_id) is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{ref_case_id} is a bad case_id because "
+            "it is not included in our filtered_log and case_id_category_mapping!",
+        )
+
+    # if we are here, we can proceed
+    # We use pm4py's own filter_variants function to get our variants. It expects a "collection" of
+    # traces, so we pass it a list with the only entry being our reference trace (which itself is
+    # a list of strings)
+    variants_param = []
+    variants_param.append(_get_trace_of_case(ref_case_id))
+
+    # under all our assumptions, it would be a really weird bug if we had an empty trace given that
+    # the ref_case_id was verified to exist in case_id_category_mapping
+    if len(variants_param[0]) == 0:
+        raise HTTPException(
+            status_code=500,
+            detail="Weird internal bug: For case ID "
+            f"{ref_case_id}, an empty trace was found even though it exists in case_id_category_"
+            "mapping.",
+        )
+
+    # Now we call pm4py filter_variants on our filtered_log
+    res_df = globalstate.pm4py_lookup_table["filter_variants"]["callable"](
+        log=globalstate.filtered_log,
+        variants=variants_param,
+        retain=True,
+        activity_key=globalstate.log_column_mapping["activity"],
+        timestamp_key=globalstate.log_column_mapping["timestamp"],
+        case_id_key=globalstate.log_column_mapping["case_id"],
+    )
+
+    # get the included case_ids as list
+    res_list = list(res_df[globalstate.log_column_mapping["case_id"]].unique())
+
+    # depending on category parameter, we need to throw some case_ids out of our list
+    if not (category == "all"):
+        # eliminate those case_ids with wrong category
+        res_list = [
+            entry for entry in res_list if globalstate.case_id_category_mapping[entry] == category
+        ]
+
+    return res_list
