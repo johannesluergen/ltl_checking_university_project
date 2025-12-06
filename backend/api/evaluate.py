@@ -5,7 +5,7 @@ an API endpoint that returns the filtered log.
 """
 
 import inspect
-from typing import Dict, List
+from typing import Dict, Tuple
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException
@@ -170,6 +170,9 @@ def evaluate(expanded_flag: bool = False):
     # also, some additional cleaning:
     # PM4PY filter functions expect the case_id column to be of type str
     clean_log[mapping_cols["case_id"]] = clean_log[mapping_cols["case_id"]].astype(str)
+    # to be on the safe side also make sure resource and activity are always string
+    clean_log[mapping_cols["resource"]] = clean_log[mapping_cols["resource"]].astype(str)
+    clean_log[mapping_cols["activity"]] = clean_log[mapping_cols["activity"]].astype(str)
     # PM4PY filter functions expect the timestamp column to be of type datetime (TIME-ZONE AWARE]
     clean_log[mapping_cols["timestamp"]] = pd.to_datetime(
         clean_log[mapping_cols["timestamp"]], utc=True
@@ -317,9 +320,9 @@ def get_case_id_categories():
     return globalstate.case_id_category_mapping
 
 
-def _get_trace_of_case(ref_case_id: str) -> List[str]:
+def _get_trace_of_case(ref_case_id: str) -> Tuple[str]:
     """This helper function retrieves the trace for ref_case_id. A trace (to give pm4py functions)
-    is a list of strings, which are the activity names in order of their occurrence. This
+    is a tuple of strings, which are the activity names in order of their occurrence. This
     helper function should only be called AFTER evaluate has been called and we have a valid
     AND sorted filtered_log."""
     trace = []
@@ -346,7 +349,7 @@ def _get_trace_of_case(ref_case_id: str) -> List[str]:
             break
 
     # now we have the trace
-    return trace
+    return tuple(trace)
 
 
 @router.get("/{category}-variants-of-case-{ref_case_id}")
@@ -362,8 +365,11 @@ def get_variants_of_category(category: str, ref_case_id: str):
     - "all" (simply returns ALL case IDs that are of the same variant without looking at SAT/NSAT)
 
     The ref_case_id must obviously be included in the filtered_log. Since we are looking at
-    SAT/NSAT values and need a filtered_log this endpoint should also not be called before
-    "GET /api/evaluate/" or "GET /api/evaluate/expanded" have been called.
+    SAT/NSAT values and need a filtered_log this endpoint should also not (and cant) be called
+    before "GET /api/evaluate/" or "GET /api/evaluate/expanded" have been called.
+
+    The ref_case_id itself will also appear in the possible output lists since by definition it is
+    of the same variant.
 
     Here are four examples of valid endpoint call strings, provided "A110" is a case_id in our log:
 
@@ -401,7 +407,7 @@ def get_variants_of_category(category: str, ref_case_id: str):
     # if we are here, we can proceed
     # We use pm4py's own filter_variants function to get our variants. It expects a "collection" of
     # traces, so we pass it a list with the only entry being our reference trace (which itself is
-    # a list of strings)
+    # a tuple of strings, as pm4py expects it)
     variants_param = []
     variants_param.append(_get_trace_of_case(ref_case_id))
 

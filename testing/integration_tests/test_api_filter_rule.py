@@ -34,6 +34,7 @@ def reset_all_globals():
         required_params={"all_cases_satisfy_this_rule": True},
     )
     globalstate.list_of_user_filters = [None, None, None, None, None]
+    globalstate.case_id_category_mapping = {}
 
 @pytest.fixture
 def valid_test_filter():

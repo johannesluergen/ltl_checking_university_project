@@ -34,6 +34,7 @@ def reset_all_globals():
         required_params={"all_cases_satisfy_this_rule": True},
     )
     globalstate.list_of_user_filters = [None, None, None, None, None]
+    globalstate.case_id_category_mapping = {}
     
 @pytest.fixture
 def set_current_log_to_example_csv():
@@ -80,9 +81,9 @@ def save_and_restore_pm4py_table_after_test():
     globalstate.pm4py_lookup_table = original_state
     
 @pytest.fixture
-def ensure_fresh_current_log_and_mapping():
+def ensure_fresh_globals():
     globalstate.current_log = pd.DataFrame()
-    globalstate.log_column_mapping = {}
+    globalstate.reset_globals_after_log_upload()
     yield
     
 # not a fixture, but a helper function that is meant to be called whenever you do a regular
@@ -353,7 +354,7 @@ it is not practically possible to check semantically correct results for all com
 input logs and filters. But we try to test a couple at least which involve AND and OR
 and give semantically correct results.
 """
-def test_semantics_1(save_and_restore_pm4py_table_after_test,ensure_fresh_current_log_and_mapping):
+def test_semantics_1(save_and_restore_pm4py_table_after_test,ensure_fresh_globals):
     csv_test_content = """
 caseNr,actor,time,activity,additional_info
 1,juan,2010-01-01 00:00:00,started,tree
@@ -456,10 +457,11 @@ caseNr,actor,time,activity,additional_info
     # is following endpoint callable and gets the right data?
     response = client.get(ENDPOINT+"case_id_categories")
     assert response.status_code == 200
+    assert len(response.json()) == 4
     print(f"Case_id_categories: Should be \n2,3: pure_SAT"
         f"\n1,4: pure_NSAT\nActual:\n{response.json()}")
             
-def test_semantics_2(save_and_restore_pm4py_table_after_test,ensure_fresh_current_log_and_mapping):
+def test_semantics_2(save_and_restore_pm4py_table_after_test,ensure_fresh_globals):
     csv_test_content = """
 caseNr,actor,time,activity,additional_info
 1,juan,2010-01-01 00:00:00,started,tree
@@ -572,6 +574,7 @@ caseNr,actor,time,activity,additional_info
     # is following endpoint callable and gets the right data?
     response = client.get(ENDPOINT+"case_id_categories")
     assert response.status_code == 200
+    assert len(response.json()) == 4
     print(f"Case_id_categories: Should be \n1,3: pure_SAT"
         f"\n4: pure_NSAT\n2: mixed\nActual:\n{response.json()}")
     
@@ -627,5 +630,154 @@ def test_no_weird_case_ids(
             assert row["Satisfied?"] == "NSAT"
     
     print("Okay\n")
-    # show data
-    print(data)
+    # show data (optional)
+    # print(data)
+
+    
+def test_variants_endpoint_expect_error(
+    save_and_restore_pm4py_table_after_test,
+    ensure_fresh_globals
+):
+    # first check: category okay, but no evaluate
+    response = client.get(ENDPOINT+"all-variants-of-case-A110")
+    assert response.status_code == 400
+    assert "need a filtered_log for this" in response.json()["detail"]
+    
+    # from this point onwards, we do have a non-empty filtered log
+    csv_test_content = """
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+"""
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    response = client.get(ENDPOINT)
+    data = response.json()
+    # should have one entry that is SAT because default filter is everything is SAT
+    assert len(data) == 1
+    assert data[0][globalstate.log_column_mapping["case_id"]] == "1"
+    assert data[0]["Satisfied?"] == "SAT"
+    
+    # call with a bad category
+    response = client.get(ENDPOINT+"PUReSat-variants-of-case-1")
+    assert response.status_code == 400
+    assert "is not a valid category!" in response.json()["detail"]
+    
+    # call with a bad case_id
+    response = client.get(ENDPOINT+"all-variants-of-case-2")
+    assert response.status_code == 400
+    assert "is a bad case_id" in response.json()["detail"]
+
+    
+def test_variants_endpoint(
+    save_and_restore_pm4py_table_after_test,
+    ensure_fresh_globals
+):
+    
+    csv_test_content = """
+caseNr,actor,time,activity,additional_info
+1,Pablo,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,finished,bush
+2,Pablo,2010-01-03 00:00:00,started,
+2,Pablo,2011-01-01 00:00:00,finished,stone
+3,arnault,2011-01-02 00:00:00,started,bush
+3,Michael,2011-01-03 00:00:00,finished,something
+4,Angelo,2011-01-04 00:00:00,started,
+4,Picasso,2012-01-01 00:00:00,finished,meat
+5,Trump,2012-01-02 00:00:00,started,
+5,Biden,2012-01-03 00:00:00,finished,food
+5,Eva,2012-01-01 00:00:00,restarted,meat
+6,,2012-01-02 00:00:00,started,
+6,lee,2012-01-03 00:00:00,finished,food
+""" 
+    # properties of this test csv: All cases but case 5 are of the variant <started, finished>.
+    # case 6 has a missing actor value though so we expect it to get thrown out by evaluate
+    # as an invalid row and thus case 6 not to appear in the returned variants
+    # notice. All variants should thus be {1,2,3,4}
+    # Notice that Pablo is the actor for both events in case 2, and the actor for one event in
+    # case 1. If our filter is one that discards ALL events where actor is Pablo, then 
+    # case 2 should be pure_NSAT, case 1 mixed, and all others (3 and 4) pure_SAT
+    
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    response = client.put("/api/filter-rule/currently-active", json={
+        "type_of_node": "leaf",
+        "children": [],
+        "filter_rule_name": "filter_event_attribute_values",
+        "required_params": {
+            "attribute_key": "actor",
+            "values": ["Pablo"],
+            "level": "event",
+            "retain": False
+        }
+    })
+    assert response.status_code == 204
+    
+    response = client.get(ENDPOINT+"expanded")
+    data = response.json()
+    assert response.status_code == 200
+    assert len(data) == 12 # one row less than in original csv because of null value for case 6
+    print(f"\n{data}\n")
+    
+    # check if internally, categories are saved right now
+    assert globalstate.case_id_category_mapping["1"] == "mixed"
+    assert globalstate.case_id_category_mapping["2"] == "pure_NSAT"
+    for x in {"3","4","5","6"}:
+        assert globalstate.case_id_category_mapping[x] == "pure_SAT"
+        
+    # case_id_categories endpoint can be called and is correct
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    data = response.json()
+    print(f"\n{data}\n")
+        
+    # since all cases 1-4 have same trace/variant, it should work for ALL these ref_case_ids
+    # and produce the exact same results
+    VALID_VARIANTS = {str(x) for x in {1,2,3,4}}
+    for i in VALID_VARIANTS:
+        
+        # all
+        response = client.get(ENDPOINT+"all-variants-of-case-"+i)
+        data = response.json()
+        assert response.status_code == 200
+        assert len(data) == 4
+        assert isinstance(data,list)
+        assert set(data) == VALID_VARIANTS
+        
+        # mixed
+        response = client.get(ENDPOINT+"mixed-variants-of-case-"+i)
+        data = response.json()
+        assert response.status_code == 200
+        assert len(data) == 1
+        assert isinstance(data,list)
+        assert set(data) == {"1"}
+        
+        # pure_SAT
+        response = client.get(ENDPOINT+"pure_SAT-variants-of-case-"+i)
+        data = response.json()
+        assert response.status_code == 200
+        assert len(data) == 2
+        assert isinstance(data,list)
+        assert set(data) == {"3","4"}
+        
+        # pure_NSAT
+        response = client.get(ENDPOINT+"pure_NSAT-variants-of-case-"+i)
+        data = response.json()
+        assert response.status_code == 200
+        assert len(data) == 1
+        assert isinstance(data,list)
+        assert set(data) == {"2"}
+        
+    # extra test:ALL variants for cases 5 and 6 should only return themselves,since they are unique
+    for i in {"5","6"}:
+        response = client.get(ENDPOINT+"all-variants-of-case-"+i)
+        data = response.json()
+        assert response.status_code == 200
+        assert len(data) == 1
+        assert isinstance(data,list)
+        assert set(data) == {i}

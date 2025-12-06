@@ -93,13 +93,13 @@ def update_pm4py_lookup_table(efr: Extended_Filter_Rule):
         )
 
 
-def reset_default_filter_values():
+def reset_globals_after_log_upload():
     """
     this function resets everything related to FILTERS to default settings.
     Should be called whenever a new LOG is uploaded successfully.
     """
     global currently_active_filter, currently_active_filter_with_params, list_of_user_filters
-    global case_id_category_mapping, filtered_log
+    global case_id_category_mapping, filtered_log, log_column_mapping
 
     currently_active_filter = Filter_Rule(
         type_of_node="LeAf", filter_rule_name="no_filter_at_all", children=[]
@@ -116,6 +116,7 @@ def reset_default_filter_values():
     list_of_user_filters = [None, None, None, None, None]
     case_id_category_mapping = {}
     filtered_log = pd.DataFrame()
+    log_column_mapping = {}
 
 
 REQUIRED_MAPPING_KEYS = ("case_id", "activity", "timestamp", "resource")
