@@ -173,7 +173,7 @@
               </li>
             </ul> 
 
-            <p v-else>Keine Activities</p>
+            <p v-else>No Activities</p>
           </div>
         </div>
       </div>
@@ -200,7 +200,7 @@
               </li>
             </ul>
 
-            <p v-else>Keine Activities</p>
+            <p v-else>No Activities</p>
           </div>
         </div>
       </div>
