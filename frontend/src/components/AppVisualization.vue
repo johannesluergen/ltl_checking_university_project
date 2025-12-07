@@ -164,6 +164,16 @@
         <div v-else class="cases">
           <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <ul v-if="caseActivities[entry.case_id]?.length">
+              <li
+                v-for="(a, i) in caseActivities[entry.case_id]"
+                :key="i"
+              >
+                {{ a.activity }}
+              </li>
+            </ul> 
+
+            <p v-else>Keine Activities</p>
           </div>
         </div>
       </div>
@@ -181,6 +191,16 @@
         <div v-else class="cases">
           <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <ul v-if="caseActivities[c.case_id]?.length">
+              <li
+                v-for="(a, i) in caseActivities[c.case_id]"
+                :key="i"
+              >
+                {{ a.activity }}
+              </li>
+            </ul>
+
+            <p v-else>Keine Activities</p>
           </div>
         </div>
       </div>
@@ -249,11 +269,20 @@ const props = defineProps({
   error: String,
   loading: Boolean,
   currentFilter: Object,
+  eventLog: Array,
 })
 
 const caseKey = computed(() => {
   return props.mapping?.caseId || 'case_id'
 })
+
+// For loading activities
+// data(){
+//   return {
+//     cases: []
+//   }
+// }
+
 
 function setOperator(index, op) {
   const current = operators.value[index]
@@ -282,6 +311,31 @@ function resolveCaseId(entry) {
 function statusValue(entry) {
   return entry['Satisfied?'] || entry.satisfied || entry.status || ''
 }
+
+// Activity display
+const caseActivities = computed(() => {
+  const map = {}
+
+  ;(props.eventLog || []).forEach(e => {
+    const cid = String(e.case_id)
+    if (!cid) return
+
+    if (!map[cid]) {
+      map[cid] = []
+    }
+
+    map[cid].push(e)
+  })
+
+  // optional: sortieren
+  // Object.values(map).forEach(list => {
+  //   list.sort(
+  //     (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
+  //   )
+  // })
+
+  return map
+})
 
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
@@ -334,6 +388,7 @@ function apply() {
 
   emit('applyFilter', payload)
 }
+
 
 async function exportResult(kind) {
   showExportMenu.value = false
@@ -420,7 +475,7 @@ function describeFilterNode(node) {
   if (!node || typeof node !== 'object') return ''
 
   const type = String(node.type_of_node || '').toLowerCase()
-
+  
   if (type === 'leaf') {
     if (!node.filter_rule_name) return 'Leaf'
     return `${node.filter_rule_name}${describeParams(node.required_params)}`
@@ -437,7 +492,7 @@ function describeFilterNode(node) {
     const op = type.toUpperCase()
     return `(${describeFilterNode(left)} ${op} ${describeFilterNode(right)})`
   }
-
+  
   return ''
 }
 
@@ -498,7 +553,7 @@ async function saveFilter() {
   try {
     const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
     const activeFilter = await activeResp.json()
-
+    
     const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -559,7 +614,7 @@ async function deleteSavedFilter(index) {
     const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
       method: 'DELETE',
     })
-
+    
     if (!resp.ok) {
       const e = await resp.json()
       console.error('Failed to delete filter:', e)
