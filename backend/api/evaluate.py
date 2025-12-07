@@ -442,3 +442,217 @@ def get_variants_of_category(category: str, ref_case_id: str):
         ]
 
     return res_list
+
+
+def _get_trace_interval_of_case_in_filtered_log(ref_case_id: str) -> Tuple[int]:
+    """This helper function is similar to the _get_trace helper function, only that it does not
+    pass through the filtered log to find the trace for a ref_case_id, but instead returns an
+    interval of indices [a,b) which mark the exact location of the trace in
+    the sorted filtered_log."""
+    case_id_idx = globalstate.filtered_log.columns.get_loc(
+        globalstate.log_column_mapping["case_id"]
+    )
+
+    found_case = False
+    interval = [-1, 0]  # bad default value
+    current_row = 0
+
+    # we can rely on filtered_log to be first-order ASC sorted by case_id,
+    # second-order ASC sorted by timestamp
+    for row in globalstate.filtered_log.itertuples(index=False, name=None):
+        if (row[case_id_idx] != ref_case_id) and (not found_case):
+            current_row += 1
+            continue
+        elif (row[case_id_idx] == ref_case_id) and (not found_case):
+            # this must be the first entry of the wanted case (earliest timestamp)
+            interval = [current_row, (current_row + 1)]
+            found_case = True
+            current_row += 1
+        elif (row[case_id_idx] == ref_case_id) and found_case:
+            # this is the next entry of the wanted case
+            interval[1] += 1
+            current_row += 1
+        elif (row[case_id_idx] != ref_case_id) and found_case:
+            # this means we are on the first entry AFTER our wanted case and should exit the loop
+            break
+
+    # now we have the correct interval
+    return tuple(interval)
+
+
+@router.get("/trace-view-of-case-{ref_case_id}")
+def get_trace_subset_of_filtered_log_for(ref_case_id):
+    """
+    This route can be called by the frontend whenever it wants full trace information for a
+    specific case. After evaluate has been called, this endpoint can be called and will return
+    a subset of the sorted filtered_log that will correspond to a case's full trace. It will have
+    the exact same return format as the evaluate/expanded endpoint, so a list of JSON-objects
+    that are rows in the filtered_log with the following keys:
+    - case_id mapped column (will have the same value for all objects!)
+    - activity mapped column
+    - timestamp mapped column
+    - resource mapped column
+    - "Satisfied?" column, which indicates SAT/NSAT for an event.
+
+    Note that this endpoint is optional, it does not need to be called by the frontend since
+    all the information is contained in the return of evaluate/expanded. The frontend may very
+    well implement its own "GET Trace subset" functionality on top of the full filtered_log that
+    was returned in evaluate/expanded. Either way, there is a necessity to pass through the
+    sorted filtered_log and get the trace subset for a case for the trace viewer feature, and the
+    backend hereby offers this choice to the frontend.
+    """
+    # first check: Do we even have a filtered_log (which means evaluate has been called before)
+    if not (len(globalstate.filtered_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="Please call /api/evaluate/ or /api/evaluate/"
+            "expanded first, need a filtered_log for this endpoint.",
+        )
+
+    category = globalstate.case_id_category_mapping.get(ref_case_id)
+
+    # 2nd check: Does category exist in our filtered log/mapping?
+    if category is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The given case ID {ref_case_id} is not valid! (Cant be found in "
+            "case_id_category_mapping)",
+        )
+
+    interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    # sanity check interval
+    if (
+        (interval[0] < 0)
+        or ((interval[1] - interval[0]) < 1)
+        or (interval[1] > len(globalstate.filtered_log))
+    ):
+        raise HTTPException(
+            status_code=500, detail="Weird internal error: Bad trace interval for ref_case_id"
+        )
+
+    return globalstate.filtered_log.iloc[interval[0] : interval[1]][
+        [  # same as evaluate expanded_view
+            globalstate.log_column_mapping["case_id"],
+            globalstate.log_column_mapping["activity"],
+            globalstate.log_column_mapping["timestamp"],
+            globalstate.log_column_mapping["resource"],
+            "Satisfied?",
+        ]
+    ].to_dict(  # there shouldnt be duplicates with this view, so omit it here for performance
+        orient="records"
+    )  # preserves order
+
+
+@router.get("/find-breaking-point-for-case-{ref_case_id}")
+def find_breaking_point(ref_case_id: str):
+    """
+    This route can be called AFTER an evaluate call has been made. It will only accept a
+    ref_case_id (the reference case ID) as a path parameter IF it is in the case_id_category
+    "pure_NSAT". For such an ID, it will compute the "Breaking Point", i.e. find the first/earliest
+    activity that broke the case's conformance to the currently_active_filter. A Breaking Point
+    will get returned as a JSON object with two key-value pairs:
+    - "index_in_trace": int (will be the index of the activity in the trace, 0 would be the first)
+    - "activity_name": str (will be the activity)
+
+    Note that the semantics of this Breaking Point are basically the following: If the breaking
+    point activity itself and every activity that followed it WOULD NOT HAVE HAPPENED, then the
+    case would have been SAT, i.e. satisfied the currently_active_filter. If this endpoint
+    returns the very first activity of the trace, it basically means that the entire trace was
+    doomed from the start and does not have any satisfying prefix at all.
+
+    Example return:
+
+        {
+            "index_in_trace": 0,
+            "activity_name": "started"
+        }
+    """
+    # first check: Do we even have a filtered_log (which means evaluate has been called before)
+    if not (len(globalstate.filtered_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="Please call /api/evaluate/ or /api/evaluate/"
+            "expanded first, need a filtered_log for this endpoint.",
+        )
+
+    category = globalstate.case_id_category_mapping.get(ref_case_id)
+
+    # 2nd check: Does category exist in our filtered log/mapping?
+    if category is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"The given case ID {ref_case_id} is not valid! (Cant be found in "
+            "case_id_category_mapping)",
+        )
+    # 3rd check: Is category really pure_NSAT?
+    elif category != "pure_NSAT":
+        raise HTTPException(
+            status_code=400,
+            detail=f"The given case ID {ref_case_id} is not valid, since its category is "
+            f"{category}. Should be 'pure_NSAT' instead!",
+        )
+
+    interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    # sanity check interval
+    if (
+        (interval[0] < 0)
+        or ((interval[1] - interval[0]) < 1)
+        or (interval[1] > len(globalstate.filtered_log))
+    ):
+        raise HTTPException(
+            status_code=500, detail="Weird internal error: Bad trace interval for ref_case_id"
+        )
+
+    # now try to find the longest Satisfying prefix
+    index = 0
+    current_prefix_SAT = False
+    for i in range(interval[1] - interval[0]):
+        working_log = globalstate.filtered_log.iloc[interval[0] : (interval[0] + i + 1)]
+
+        # calculate SAT subset of working_log with _helper_evaluate.
+        # the logic here is the following: When we dont lose rows, we know this prefix still fully
+        # satisfies the currently active filter. As soon as the answer from our _helper_evaluate
+        # does lose rows, we know at this point there was a problem; so we know where to stop
+        # UPDATE: Because pm4py functions have rather impractical default behavior (for example,
+        # filter_four_eyes_principle ALWAYS discards all cases that dont even have the two
+        # activities to consider, so automatically all starting traces of length 1 cant fulfill
+        # the filter. So the real criterion must be: Dont stop early if it's NSAT, but try to go
+        # on so maybe you find a SAT prefix. The real stopping criterion then becomes the change
+        # from SAT to NSAT again.
+        try:
+            sat_log = _helper_evaluate(
+                working_log, globalstate.log_column_mapping, globalstate.currently_active_filter
+            )
+        except KeyError as ke:
+            raise HTTPException(
+                status_code=500,
+                detail="Backend problem: Pm4py function could not "
+                f"be called because not all necessary parameters are there: {ke}",
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=500, detail=f"Backend problem: Some issue when trying to evaluate: {e}"
+            )
+
+        if len(working_log) == len(sat_log):
+            current_prefix_SAT = True
+            # the index setting is safe to never be out of bounds because, by definition, if the
+            # case was pure_NSAT, its longest SAT prefix can never be the full trace itself
+            index = i + 1
+        elif (len(working_log) > len(sat_log)) and current_prefix_SAT:
+            break
+
+    # after the loop, our index got to be right. Now we only need to find out the activity
+    activity_idx = globalstate.filtered_log.columns.get_loc(
+        globalstate.log_column_mapping["activity"]
+    )
+    index_activity = globalstate.filtered_log.iloc[interval[0] + index, activity_idx]
+
+    # one final sanity check: is index in right range
+    if not ((index >= 0) and (index < (interval[1] - interval[0]))):
+        raise HTTPException(
+            status_code=500,
+            detail="Weird internal error: Bad index when calculating breaking point!",
+        )
+
+    return {"index_in_trace": index, "activity_name": index_activity}

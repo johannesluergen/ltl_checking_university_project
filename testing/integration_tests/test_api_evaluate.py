@@ -781,3 +781,298 @@ caseNr,actor,time,activity,additional_info
         assert len(data) == 1
         assert isinstance(data,list)
         assert set(data) == {i}
+        
+def test_trace_view_of_case_id(save_and_restore_pm4py_table_after_test,ensure_fresh_globals):
+    csv_test_content = """
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,paused,bush
+1,anna,2010-01-03 00:00:00,resumed,
+2,Pablo,2011-01-01 00:00:00,started,stone
+2,arnault,2011-01-02 00:00:00,continued,bush
+2,Michael,2011-01-03 00:00:00,ended,something
+2,Angelo,2011-01-04 00:00:00,reinstated,
+3,Picasso,2012-01-01 00:00:00,started,meat
+3,Trump,2012-01-02 00:00:00,continued,
+3,biden,2012-01-03 00:00:00,ignored,food
+3,biden,2012-01-04 00:00:00,ordered,food
+4,Eva,2012-01-01 00:00:00,started,meat
+4,,2012-01-02 00:00:00,continued,
+4,lee,2012-01-03 00:00:00,ended,food
+4,Ahmet,2012-01-04 00:00:00,restarted,
+""" 
+    # We overwrite this csv with identical content only lines swapped so that we can verify
+    # actual sorting happens
+    csv_test_content="""
+caseNr,actor,time,activity,additional_info
+1,arnold,2010-01-02 00:00:00,paused,bush
+2,arnault,2011-01-02 00:00:00,continued,bush
+4,Eva,2012-01-01 00:00:00,started,meat
+1,anna,2010-01-03 00:00:00,resumed,
+1,juan,2010-01-01 00:00:00,started,tree
+2,Pablo,2011-01-01 00:00:00,started,stone
+2,Angelo,2011-01-04 00:00:00,reinstated,
+3,Picasso,2012-01-01 00:00:00,started,meat
+3,biden,2012-01-04 00:00:00,ordered,food
+4,Ahmet,2012-01-04 00:00:00,restarted,
+3,Trump,2012-01-02 00:00:00,continued,
+2,Michael,2011-01-03 00:00:00,ended,something
+3,biden,2012-01-03 00:00:00,ignored,food
+4,,2012-01-02 00:00:00,continued,
+4,lee,2012-01-03 00:00:00,ended,food
+"""
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    # expect error when trying to call it before evaluate has been called
+    response = client.get(ENDPOINT+"trace-view-of-case-3")
+    assert response.status_code == 400
+    assert "need a filtered_log for this endpoint" in response.json()["detail"]
+    
+    # evaluate 
+    response = client.get(ENDPOINT)
+    assert response.status_code == 200
+    # should be all SAT with standard filter
+    for row in response.json():
+        assert row["Satisfied?"] == "SAT"
+    response = client.get(ENDPOINT+"case_id_categories")
+    data = response.json()
+    assert response.status_code == 200
+    for key in data:
+        assert data[key] == "pure_SAT"
+        
+    # now, expect an error when calling with invalid case_id
+    for i in {"0","aba","A-111"}:
+        response = client.get(ENDPOINT+f"trace-view-of-case-{i}")
+        assert response.status_code == 400
+        assert f"{i} is not valid!" in response.json()["detail"]
+        
+    # expect correct outputs when calling with valid IDs
+    for i in range(4):
+        i = str(i+1)
+        response = client.get(ENDPOINT+f"trace-view-of-case-{i}")
+        assert response.status_code == 200
+        data = response.json()
+        print("\n")
+        print(data)
+        # right format
+        expected_columns = {globalstate.log_column_mapping[x] for x in
+                globalstate.REQUIRED_MAPPING_KEYS} | {"Satisfied?"} # set union
+        assert isinstance(data,list)
+        
+        for entry in data:
+            assert len(entry.keys()) == 5
+            actual_columns = set(entry.keys())
+            assert expected_columns == actual_columns
+            
+        # is it a trace? (does it all belong to same case_id)
+        for j in range(len(data)):
+            assert data[j][globalstate.log_column_mapping["case_id"]] == i
+            
+        # is it sorted ascending, timestamps wise?
+        for index,j in enumerate(data):
+            if index == (len(data) - 1):
+                break
+            else:
+                assert data[index+1][globalstate.log_column_mapping["timestamp"]] >= (
+                    j[globalstate.log_column_mapping["timestamp"]])
+                    
+        # is it complete? Or does filtered_log have MORE rows with this case_id?
+        count = len(globalstate.filtered_log[globalstate.filtered_log[globalstate.log_column_mapping[
+            "case_id"]] == i])
+        assert count == len(data)
+
+def test_breaking_point_feature_1(save_and_restore_pm4py_table_after_test,ensure_fresh_globals):
+    csv_test_content="""
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,paused,bush
+1,anna,2010-01-03 00:00:00,resumed,
+1,Pablo,2011-01-01 00:00:00,started,stone
+1,arnault,2011-01-02 00:00:00,continued,bush
+1,Michael,2011-01-03 00:00:00,ended,something
+1,Arnault,2011-01-03 00:00:01,restarted,
+2,Angelo,2011-01-04 00:00:00,reinstated,
+2,Picasso,2012-01-01 00:00:00,started,meat
+2,Trump,2012-01-02 00:00:00,continued,
+2,biden,2012-01-03 00:00:00,ignored,food
+2,biden,2012-01-03 00:00:10,ended,food
+2,Trump,2012-01-03 00:01:10,restarted,food
+3,biden,2013-01-04 00:00:00,ordered,food
+3,Eva,2013-01-05 00:00:00,started,meat
+3,Eva,2013-01-05 00:00:10,ended,meat
+3,Heinrich,2013-01-05 00:00:10,restarted,meat
+3,,2013-01-06 00:00:00,continued,
+3,Lee,2013-01-07 00:00:00,ended,food
+3,Lee,2013-01-08 00:00:00,restarted,
+"""
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    # expect error when trying to call it before evaluate has been called
+    response = client.get(ENDPOINT+"find-breaking-point-for-case-3")
+    assert response.status_code == 400
+    assert "need a filtered_log for this endpoint" in response.json()["detail"]
+    
+    # evaluate 
+    response = client.get(ENDPOINT)
+    assert response.status_code == 200
+    
+    # now, expect an error when calling with invalid case_id
+    for i in {"0","aba","A-111"}:
+        response = client.get(ENDPOINT+f"find-breaking-point-for-case-{i}")
+        assert response.status_code == 400
+        assert f"{i} is not valid!" in response.json()["detail"]
+        
+    # with standard filtering, all cases are pure_SAT. So even with existing case_ids expect error
+    for i in {"1","2","3"}:
+        response = client.get(ENDPOINT+f"find-breaking-point-for-case-{i}")
+        assert response.status_code == 400
+        assert "not valid, since its category is" in response.json()["detail"]
+        
+    # now set a time interval filter: case 1 should be pure_SAT, case 2 mixed,
+    # and case 3 pure_NSAT, but also without satisfying prefix (completely out of range)
+    response = client.put("/api/filter-rule/currently-active", json={
+        "type_of_node": "leaf",
+        "children": [],
+        "required_params": {"mode": "events", "dt1":"2010-01-01 00:00:00",
+                            "dt2":"2012-01-01 00:00:00"},
+        "filter_rule_name": "filter_time_range"
+    })
+    assert response.status_code == 204
+    
+    # evaluate 
+    response = client.get(ENDPOINT)
+    assert response.status_code == 200
+    
+    # check case_id_category_mapping
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    assert data["1"] == "pure_SAT"
+    assert data["2"] == "mixed"
+    assert data["3"] == "pure_NSAT"
+    
+    # error on requesting 1
+    response = client.get(ENDPOINT+f"find-breaking-point-for-case-1")
+    assert response.status_code == 400
+    assert "not valid, since its category is pure_SAT" in response.json()["detail"]
+    
+    # error on requesting 2
+    response = client.get(ENDPOINT+f"find-breaking-point-for-case-2")
+    assert response.status_code == 400
+    assert "not valid, since its category is mixed" in response.json()["detail"]
+    
+    # success on requesting 3, should return the very first activity
+    response = client.get(ENDPOINT+f"find-breaking-point-for-case-3")
+    assert response.status_code == 200
+    data = response.json()
+    print(f"\nBreaking point:\n{data}")
+    assert isinstance(data, dict)
+    assert len(data) == 2 # two keys
+    assert data["index_in_trace"] == 0
+    assert data["activity_name"] == "ordered"
+    
+    
+    # now set a more interesting filter: Filter_four_eyes principle. Let's say the same resource/
+    # actor may not both end something and restart it. THis should only flag case_id 3 as NSAT
+    # since 'Lee' does both of it. Breaking point works correctly when it returns 'restarted'
+    # as the breaking activity.
+    response = client.put("/api/filter-rule/currently-active", json={
+        "type_of_node": "leaf",
+        "children": [],
+        "required_params": {"activity1":"ended", "activity2":"restarted","keep_violations":False},
+        "filter_rule_name": "filter_four_eyes_principle"
+    })
+    assert response.status_code == 204
+    
+    # evaluate 
+    response = client.get(ENDPOINT+"expanded")
+    data = response.json()
+    assert response.status_code == 200
+    #print(f"\n\nEvaluate:\n{data}\n\n")
+    
+    # check case_id_category_mapping
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    assert data["1"] == "pure_SAT"
+    assert data["2"] == "pure_SAT"
+    assert data["3"] == "pure_NSAT"
+    
+    # success on requesting 3, should return the last activity "restarted"
+    response = client.get(ENDPOINT+f"find-breaking-point-for-case-3")
+    assert response.status_code == 200
+    data = response.json()
+    print(f"\nBreaking point:\n{data}")
+    assert isinstance(data, dict)
+    assert len(data) == 2 # two keys
+    assert data["index_in_trace"] == 5 # because one row with NULL value is thrown out by cleaning
+    assert data["activity_name"] == "restarted"
+    
+    
+def test_breaking_point_feature_2(save_and_restore_pm4py_table_after_test,ensure_fresh_globals):
+    csv_test_content="""
+caseNr,actor,time,activity,additional_info
+1,juan,2010-01-01 00:00:00,started,tree
+1,arnold,2010-01-02 00:00:00,paused,bush
+1,anna,2010-01-03 00:00:00,resumed,
+1,Pablo,2011-01-01 00:00:00,started,stone
+1,arnault,2011-01-02 00:00:00,continued,bush
+1,Michael,2011-01-03 00:00:00,ended,something
+1,Arnault,2011-01-03 00:00:01,restarted,
+2,Angelo,2011-01-04 00:00:00,reinstated,
+2,Picasso,2012-01-01 00:00:00,started,meat
+2,Trump,2012-01-02 00:00:00,continued,
+2,biden,2012-01-03 00:00:00,ignored,food
+2,biden,2012-01-03 00:00:10,ended,food
+2,Trump,2012-01-03 00:01:10,restarted,food
+3,Obama,2013-01-03 00:01:10,ignored,stuff
+"""
+    # this log has the following interesting property: "started" is done by two resources in case 1
+    # but  done only once in case 2. Not done at all in case 3.
+    # We use test filter activity_done_different_resources with retain_violations=False,
+    # which essentially keeps all the cases where "started" was NOT done by different resources
+    # thus, for case 1, we expect the breaking point to be the first time "started" was done by
+    # someone else (namely Pablo)
+    globalstate.current_log = pd.read_csv(io.StringIO(csv_test_content))
+    globalstate.log_column_mapping ={
+        "case_id": "caseNr", "resource": "actor", "timestamp": "time", "activity":"activity"
+    }
+    
+    response = client.put("/api/filter-rule/currently-active", json={
+        "type_of_node": "leaf",
+        "children": [],
+        "required_params": {"activity": "started", "keep_violations": False},
+        "filter_rule_name": "filter_activity_done_different_resources"
+    })
+    assert response.status_code == 204
+    
+    # evaluate 
+    response = client.get(ENDPOINT)
+    assert response.status_code == 200
+    
+    # check case_id_category_mapping
+    response = client.get(ENDPOINT+"case_id_categories")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    assert data["1"] == "pure_NSAT"
+    assert data["2"] == "pure_SAT"
+    assert data["3"] == "pure_SAT"
+    
+    # now check breaking point for case 1
+    response = client.get(ENDPOINT+f"find-breaking-point-for-case-1")
+    assert response.status_code == 200
+    data = response.json()
+    print(f"\nBreaking point:\n{data}")
+    assert isinstance(data, dict)
+    assert len(data) == 2 # two keys
+    assert data["index_in_trace"] == 3
+    assert data["activity_name"] == "started"
