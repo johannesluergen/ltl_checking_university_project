@@ -748,6 +748,12 @@ caseNr,actor,time,activity,additional_info
         assert len(data) == 4
         assert isinstance(data,list)
         assert set(data) == VALID_VARIANTS
+        # check ASC ordering
+        for j, value in enumerate(data):
+            if j == (len(data)-1):
+                break
+            else:
+                assert data[j+1] > value
         
         # mixed
         response = client.get(ENDPOINT+"mixed-variants-of-case-"+i)
@@ -764,6 +770,12 @@ caseNr,actor,time,activity,additional_info
         assert len(data) == 2
         assert isinstance(data,list)
         assert set(data) == {"3","4"}
+        # check ASC ordering
+        for j, value in enumerate(data):
+            if j == (len(data)-1):
+                break
+            else:
+                assert data[j+1] > value
         
         # pure_NSAT
         response = client.get(ENDPOINT+"pure_NSAT-variants-of-case-"+i)

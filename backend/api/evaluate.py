@@ -441,7 +441,7 @@ def get_variants_of_category(category: str, ref_case_id: str):
             entry for entry in res_list if globalstate.case_id_category_mapping[entry] == category
         ]
 
-    return res_list
+    return sorted(res_list)
 
 
 def _get_trace_interval_of_case_in_filtered_log(ref_case_id: str) -> Tuple[int]:
