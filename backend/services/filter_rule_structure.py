@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List
 
+import pandas as pd
 from pydantic import BaseModel, field_validator, model_validator
 
 import backend.services.pm4py_lookup as pm4py_lookup
@@ -97,6 +98,16 @@ class Filter_Rule(BaseModel):
             raise ValueError("The given Filter_Rule must not contain any filter_rule_name twice!")
         else:  # all is good
             return
+
+    # also not a validator since this specific check is log-dependent and we want to call it when-
+    # ever the frontend wants to put/post a new filter
+    def is_attribute_key_valid(self, log: pd.DataFrame):
+        if "attribute_key" in self.required_params.keys():
+            if not (self.required_params["attribute_key"] in log.columns):
+                raise ValueError(
+                    f"{self.required_params["attribute_key"]} is not a valid "
+                    "attribute_key! Must be a column name of the currently uploaded log!"
+                )
 
 
 def _check_list(ls: list):

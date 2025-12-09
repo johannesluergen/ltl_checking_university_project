@@ -3,3 +3,5 @@ max-line-length = 100
 exclude = .venv,__pycache__,uploads,node_modules
 # ignore E501 for this file because it has long long description strings from PM4PY documentation
 per-file-ignores = backend/services/pm4py_lookup.py: E501
+# E203 was not compatible with Black's formatting, so need to disable it
+extend-ignore = E203

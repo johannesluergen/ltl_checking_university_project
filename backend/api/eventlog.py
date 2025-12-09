@@ -153,10 +153,9 @@ async def upload_eventlog(file: UploadFile = File(...)):
             )
 
             # reset some globalstate variables, cause new uploaded log means old stuff outdated
-            globalstate.log_column_mapping = {}
+            globalstate.reset_globals_after_log_upload()
             globalstate.current_file_path = str(temp_path)
             globalstate.current_file_type = "csv"
-            globalstate.reset_default_filter_values()
 
             return {
                 "mapping_required": True,
@@ -177,10 +176,9 @@ async def upload_eventlog(file: UploadFile = File(...)):
         globalstate.current_log = _normalize_xes_columns(pm4py.convert_to_dataframe(xes_log))
         detected_columns = sorted(list(globalstate.current_log.columns))
         # reset some globalstate variables, cause new uploaded log means old stuff outdated
-        globalstate.log_column_mapping = {}
+        globalstate.reset_globals_after_log_upload()
         globalstate.current_file_path = str(temp_path)
         globalstate.current_file_type = "xes"
-        globalstate.reset_default_filter_values()
 
         return {
             "mapping_required": True,
@@ -574,3 +572,33 @@ def export_results(result: str = Query(..., regex="^(sat|nsat)$")):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to export results: {str(e)}")
+
+
+@router.get("/activity-list")
+def get_all_log_activities():
+    """
+    After a log has been uploaded and column mapping provided, this route can be called to get
+    a plain, sorted list of all the unique activities (which are string values) that appear in
+    the log. The list will be in ascending lexicographically sorted order.
+
+    Example return: ["added","called","commented","posted","shared"]
+    """
+    if len(globalstate.current_log) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="There is no internal event log to extract activities, need " "upload first!",
+        )
+    elif len(globalstate.log_column_mapping) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="There is no internal column mapping, please provide first so "
+            "the activity column is known.",
+        )
+
+    return sorted(
+        globalstate.current_log[globalstate.log_column_mapping["activity"]]
+        .dropna()
+        .astype(str)
+        .unique()
+        .tolist()
+    )
