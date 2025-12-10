@@ -164,16 +164,8 @@
         <div v-else class="cases">
           <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-            <ul v-if="caseActivities[entry.case_id]?.length">
-              <li
-                v-for="(a, i) in caseActivities[entry.case_id]"
-                :key="i"
-              >
-                {{ a.activity }}
-              </li>
-            </ul> 
-
-            <p v-else>No Activities</p>
+            <p>Activities:</p>
+            <ul>{{ activityDisplay(entry) }}</ul>
           </div>
         </div>
       </div>
@@ -191,16 +183,8 @@
         <div v-else class="cases">
           <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-            <ul v-if="caseActivities[c.case_id]?.length">
-              <li
-                v-for="(a, i) in caseActivities[c.case_id]"
-                :key="i"
-              >
-                {{ a.activity }}
-              </li>
-            </ul>
-
-            <p v-else>No Activities</p>
+            <p>Activities:</p>
+            <ul>{{ activityDisplay(entry) }}</ul>
           </div>
         </div>
       </div>
@@ -313,29 +297,12 @@ function statusValue(entry) {
 }
 
 // Activity display
-const caseActivities = computed(() => {
-  const map = {}
-
-  ;(props.eventLog || []).forEach(e => {
-    const cid = String(e.case_id)
-    if (!cid) return
-
-    if (!map[cid]) {
-      map[cid] = []
-    }
-
-    map[cid].push(e)
-  })
-
-  // optional: sortieren
-  // Object.values(map).forEach(list => {
-  //   list.sort(
-  //     (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
-  //   )
-  // })
-
-  return map
-})
+function activityDisplay(entry) {
+  return (
+    entry['activity'] ??
+    'No Activities'
+  )
+}
 
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
