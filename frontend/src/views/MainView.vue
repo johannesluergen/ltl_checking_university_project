@@ -188,12 +188,23 @@ async function onApplyFilter(payload) {
 
 // Helpers for the apply filter logic
 function buildLeaf(condition) {
-  return {
+  const leaf = {
     type_of_node: 'leaf',
     filter_rule_name: condition.ruleName,
     required_params: condition.params || {},
     children: [],
   }
+
+  if (condition.isNot) {
+    return {
+      type_of_node: 'not',
+      filter_rule_name: '',
+      required_params: {},
+      children: [leaf],
+    }
+  }
+
+  return leaf
 }
 
 function buildExtendedFilterRuleFromPayload(payload) {
@@ -212,22 +223,9 @@ function buildExtendedFilterRuleFromPayload(payload) {
 
   for (let i = 0; i < conditions.length - 1; i += 1) {
     const operator = (operators[i] || 'AND').toUpperCase()
-    let nodeType = 'and'
     let right = buildLeaf(conditions[i + 1])
 
-    if (operator === 'NOT') {
-      right = {
-        type_of_node: 'not',
-        filter_rule_name: '',
-        required_params: {},
-        children: [right],
-      }
-      nodeType = 'and'
-    } else if (operator === 'OR') {
-      nodeType = 'or'
-    } else {
-      nodeType = 'and'
-    }
+    const nodeType = operator === 'OR' ? 'or' : 'and'
 
     tree = {
       type_of_node: nodeType,

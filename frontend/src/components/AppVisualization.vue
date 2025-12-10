@@ -44,8 +44,15 @@
           class="FilterSelection"
           style="margin-bottom: 10px"
         >
-          <!-- DROPDOWN and REMOVE BUTTON -->
+          <!-- NOT, DROPDOWN and REMOVE BUTTON -->
           <div class="field-row">
+            <Button
+              :class="{ selected: field.isNot }"
+              @click="toggleNot(index)"
+              label="NOT"
+              class="NotButton"
+            />
+
             <select v-model="field.value" @change="onRuleChange(field)">
               <option disabled value="">Select...</option>
               <option
@@ -80,6 +87,7 @@
               <!-- BOOL -->
               <template v-if="getParamInputType(paramType, paramName) === 'boolean'">
                 <select v-model="field.params[paramName]" class="param-select">
+                  <option disabled value="">Select...</option>
                   <option :value="true">true</option>
                   <option :value="false">false</option>
                 </select>
@@ -88,10 +96,41 @@
               <!-- FIRST/LAST -->
               <template v-else-if="getParamInputType(paramType, paramName) === 'first_last'">
                 <select v-model="field.params[paramName]" class="param-select">
+                  <option disabled value="">Select...</option>
                   <option value="first">first</option>
                   <option value="last">last</option>
                 </select>
               </template>
+
+              <!-- MODE -->
+              <template v-else-if="getParamInputType(paramType, paramName) === 'mode'">
+                <select v-model="field.params[paramName]" class="param-select">
+                  <option disabled value="">Select...</option>
+                  <option value="events">events</option>
+                  <option value="traces_contained">traces_contained</option>
+                  <option value="traces_intersecting">traces_intersecting</option>
+                </select>
+              </template>
+
+              <!-- LEVEL(CASE/EVENT) -->
+              <template v-else-if="getParamInputType(paramType, paramName) === 'case_event'">
+                <select v-model="field.params[paramName]" class="param-select">
+                  <option disabled value="">Select...</option>
+                  <option value="case">case</option>
+                  <option value="event">event</option>
+                </select>
+              </template>
+
+              <!-- LEVEL(CASES/EVENTS) -->
+              <template v-else-if="getParamInputType(paramType, paramName) === 'cases_events'">
+                <select v-model="field.params[paramName]" class="param-select">
+                  <option disabled value="">Select...</option>
+                  <option value="cases">cases</option>
+                  <option value="events">events</option>
+                </select>
+              </template>
+
+              <!-- ACTIVITIES -->
 
               <!-- TEXT INPUT -->
               <template v-else>
@@ -105,7 +144,7 @@
             </div>
           </div>
 
-          <!-- AND / OR / NOT OPERATOR FOR ALL BUT LAST FIELD -->
+          <!-- AND / OR OPERATOR FOR ALL BUT LAST FIELD -->
           <div v-if="index < fields.length - 1" class="options">
             <Button
               :class="{ selected: operators[index] === 'AND' }"
@@ -117,12 +156,6 @@
               :class="{ selected: operators[index] === 'OR' }"
               @click="setOperator(index, 'OR')"
               label="OR"
-              class="FilterButton"
-            />
-            <Button
-              :class="{ selected: operators[index] === 'NOT' }"
-              @click="setOperator(index, 'NOT')"
-              label="NOT"
               class="FilterButton"
             />
           </div>
@@ -229,7 +262,7 @@ import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
-const fields = ref([{ value: '', params: {} }])
+const fields = ref([{ value: '', params: {}, isNot: false }])
 const operators = ref([])
 const MAX_FIELDS = 15
 const rules = ref({})
@@ -265,6 +298,9 @@ function getParamInputType(paramType) {
 
   if (isBoolType(paramType)) return 'boolean'
   if (typeStr.includes('first_or_last')) return 'first_last'
+  if (typeStr.includes('mode')) return 'mode'
+  if (typeStr.includes('case_or_event')) return 'case_event'
+  if (typeStr.includes('cases_or_events')) return 'cases_events'
 
   return 'text'
 }
@@ -295,17 +331,23 @@ function entryKey(entry) {
 
 function addFieldPair() {
   if (fields.value.length < MAX_FIELDS) {
-    fields.value.push({ value: '', params: {} })
+    fields.value.push({ value: '', params: {}, isNot: false })
   }
   if (fields.value.length > 1) {
     operators.value.push('AND')
   }
 }
 
+function toggleNot(index) {
+  fields.value[index].isNot = !fields.value[index].isNot
+}
+
 onMounted(async () => {
   try {
     const resp = await fetch(`${API_BASE}/filter-rule/overview-of-all-rules`)
     rules.value = await resp.json()
+
+    console.log('RuleDef:', rules.value['filter_directly_follows_relation'])
   } catch (err) {
     console.error('Failed to load filter rules.', err)
   }
@@ -328,6 +370,7 @@ function apply() {
     conditions: nonEmptyFields.map((f) => ({
       ruleName: f.value,
       params: normalizeParamsForRule(f.value, f.params || {}),
+      isNot: f.isNot || false,
     })),
     operators: operators.value.slice(0, nonEmptyFields.length - 1),
   }
@@ -408,14 +451,30 @@ function scheduleExportHide() {
   }, 200)
 }
 
-// Current filter label
+// Helper to describe parameters
 function describeParams(params) {
   const entries = Object.entries(params || {})
   if (!entries.length) return ''
-  const asText = entries.map(([k, v]) => `${k}=${String(v)}`).join(', ')
+
+  const format = (v) => {
+    if (Array.isArray(v)) {
+      if (v.length && Array.isArray(v[0])) {
+        return v.map((tuple) => `(${tuple.join(', ')})`).join(', ')
+      }
+      return v.join(', ')
+    }
+
+    if (typeof v === 'boolean') {
+      return v ? 'true' : 'false'
+    }
+
+    return String(v)
+  }
+  const asText = entries.map(([k, v]) => `${k}=${format(v)}`).join(', ')
   return ` [${asText}]`
 }
 
+// Recursive function to describe filter nodes
 function describeFilterNode(node) {
   if (!node || typeof node !== 'object') return ''
 
@@ -441,13 +500,14 @@ function describeFilterNode(node) {
   return ''
 }
 
+// Shows current applied filter
 const currentFilterLabel = computed(() => {
   if (!props.currentFilter) return 'Default filter'
   const desc = describeFilterNode(props.currentFilter)
   return desc || 'Default filter'
 })
 
-// Helper to hand over parameters (e.g. posted -> ["posted"])
+// Helper to hand over parameters
 function normalizeParamsForRule(ruleName, params) {
   const ruleDef = rules.value?.[ruleName]
   if (!ruleDef || !ruleDef.required_params_types) return params
@@ -458,8 +518,12 @@ function normalizeParamsForRule(ruleName, params) {
     const paramType = ruleDef.required_params_types[paramName]
     const typeStr = String(paramType).toLowerCase().trim()
 
-    if (typeStr.includes('list_or_set_of_str')) {
-      if (Array.isArray(value)) continue
+    // A -> ["A"]
+    if (typeStr.includes('list_or_set_of_str') || typeStr.includes('tuple_of_two_str')) {
+      if (Array.isArray(value)) {
+        normalized[paramName] = value
+        continue
+      }
 
       if (typeof value === 'string') {
         normalized[paramName] = value
@@ -467,6 +531,55 @@ function normalizeParamsForRule(ruleName, params) {
           .map((s) => s.trim())
           .filter((s) => s.length > 0)
       }
+
+      continue
+    }
+
+    // (A), (B) -> ["A"], ["B"]
+    if (typeStr.includes('list_of_tuples_of_str')) {
+      if (Array.isArray(value)) {
+        normalized[paramName] = value
+        continue
+      }
+
+      if (typeof value === 'string') {
+        const tuples = [...value.matchAll(/\(([^)]*)\)/g)]
+          .map((match) =>
+            match[1]
+              .split(',')
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0)
+          )
+          .filter((arr) => arr.length > 0)
+
+        normalized[paramName] = tuples
+      }
+
+      continue
+    }
+
+    // (A, B), (..., A, B), (A, B, ...), (..., A, B, ...) -> ["...", "A", "B", "..."]
+    if (typeStr.includes('list_of_lists_of_str')) {
+      if (Array.isArray(value)) {
+        normalized[paramName] = value
+        continue
+      }
+
+      if (typeof value === 'string') {
+        const tuples = [...value.matchAll(/\(([^)]*)\)/g)]
+          .map((match) =>
+            match[1]
+              .split(',')
+              .map((s) => s.trim())
+              .map((s) => (s === '...' ? '...' : s))
+              .filter((s) => s.length > 0)
+          )
+          .filter((arr) => arr.length > 0)
+
+        normalized[paramName] = tuples
+      }
+
+      continue
     }
   }
 
@@ -588,8 +701,20 @@ input {
   color: black;
 }
 
-.FilterButton,
+.NotButton,
 .AddButton {
+  background: rgba(0, 0, 0, 0.2);
+  border: 2px solid black;
+  border-radius: 6px;
+  padding: 6px 12px;
+  color: black;
+  font-weight: 500;
+  transition:
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.FilterButton {
   background: rgba(0, 0, 0, 0.2);
   border: 2px solid black;
   border-radius: 6px;
@@ -637,9 +762,8 @@ input {
   color: black;
   font-size: 20px;
 }
-.Saving-Button {
-  text-align: center;
 
+.Saving-Button {
   width: 10%;
   min-width: 10px;
   height: 50px;
@@ -768,7 +892,6 @@ input {
   display: flex;
   justify-content: space-between;
   align-items: center;
-
   margin: 0 40px;
 }
 
@@ -911,7 +1034,8 @@ h2 {
 }
 
 .FilterButton.selected,
-button.FilterButton.selected {
+button.FilterButton.selected,
+.NotButton.selected {
   background: rgba(0, 0, 0, 0.35) !important;
   border-color: black !important;
   color: black !important;
@@ -964,7 +1088,7 @@ button.FilterButton.selected {
 
 .param-select {
   height: 30px;
-  margin-left: 2.5%;
+  margin-left: 6.5%;
 }
 
 .scrollcontainer::-webkit-scrollbar,
@@ -981,5 +1105,10 @@ button.FilterButton.selected {
 .scrollcontainer::-webkit-scrollbar-thumb:hover,
 .scrollcontent::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
+}
+
+.param-input {
+  width: auto;
+  margin-right: 6.5%;
 }
 </style>
