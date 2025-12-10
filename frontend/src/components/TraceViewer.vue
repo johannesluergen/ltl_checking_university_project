@@ -30,6 +30,32 @@
   <div v-else>
     <em>Kein Trace geladen</em>
   </div>
+  <div v-if="deviations">
+    <h3>Deviation View</h3>
+
+    <ul>
+      <li
+        v-for="(d, i) in deviations"
+        :key="i"
+      >
+        <span v-if="d.type === 'normal'">
+            {{ d.activity }}
+        </span>
+
+        <span v-else-if="d.type === 'missing'">
+            Missing: {{ d.activity }}
+        </span>
+
+        <span v-else-if="d.type === 'extra'">
+            Extra: {{ d.activity }}
+        </span>
+
+        <span v-else>
+            Expected: {{ d.expected }} → Found: {{ d.actual }}
+        </span>
+      </li>
+    </ul>
+  </div>
 </template>
 
 <script setup>
