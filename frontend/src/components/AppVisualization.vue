@@ -195,7 +195,12 @@
           No cases satisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in satCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            @click="clickOnCase(entry)"
+          >
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
           </div>
         </div>
@@ -212,7 +217,12 @@
           No cases dissatisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in nsatCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            @click="clickOnCase(entry)"
+          >
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
           </div>
         </div>
@@ -253,6 +263,31 @@
       </div>
     </div>
   </Dialog>
+
+  <!-- Category-Selection -->
+  <div
+    v-if="isCategoryDialogOpen"
+    class="category-dialog-backdrop"
+    @click.self="cancelDialogCategory"
+  >
+    <div class="category-dialog">
+      <h3>Select category</h3>
+      <label class="category-dialog-label">
+        Category:
+        <select v-model="selectedCategory">
+          <option value="all">all</option>
+          <option value="mixed">mixed</option>
+          <option value="pure_SAT">pure_SAT</option>
+          <option value="pure_NSAT">pure_NSAT</option>
+        </select>
+      </label>
+
+      <div class="category-dialog-actions">
+        <button type="button" @click="cancelDialogCategory">Cancel</button>
+        <button type="button" @click="confirmCategory">Show variants</button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup>
@@ -272,8 +307,11 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
+const isCategoryDialogOpen = ref(false)
+const dialogCaseEntry = ref(null)
+const selectedCategory = ref('all')
 
-const emit = defineEmits(['applyFilter'])
+const emit = defineEmits(['applyFilter', 'case_selected'])
 
 const props = defineProps({
   file: String,
@@ -683,6 +721,25 @@ async function deleteSavedFilter(index) {
   } catch (e) {
     console.error('Error deleting saved filter', e)
   }
+}
+
+function clickOnCase(entry) {
+  dialogCaseEntry.value = entry
+  isCategoryDialogOpen.value = true
+  selectedCategory.value = 'all'
+}
+
+// Function to emit caseId for showing variants when clicking on a case
+function confirmCategory() {
+  if (!dialogCaseEntry.value) return
+  emit('case_selected', { entry: dialogCaseEntry.value, category: selectedCategory.value })
+  isCategoryDialogOpen.value = false
+  dialogCaseEntry.value = null
+}
+
+function cancelDialogCategory() {
+  isCategoryDialogOpen.value = false
+  dialogCaseEntry.value = null
 }
 </script>
 
@@ -1110,5 +1167,57 @@ button.FilterButton.selected,
 .param-input {
   width: auto;
   margin-right: 6.5%;
+}
+
+.category-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1500;
+}
+
+.category-dialog {
+  background: #ffffff;
+  padding: 16px 20px;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.4);
+  min-width: 320px;
+  max-width: 400px;
+}
+
+.category-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: black;
+}
+
+.category-dialog-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: black;
+}
+
+.category-dialog-label select {
+  flex: 1;
+}
+
+.category-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.category-dialog-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
 }
 </style>
