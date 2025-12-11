@@ -76,10 +76,14 @@
           </div>
 
           <!-- PARAMETER-BLOCK -->
-          <div v-if="field.value && rules[field.value]?.required_params_types" class="param-block">
+          <div
+            v-if="field.value && rules[field.value]?.required_params_types"
+            class="param-block"
+            :key="field.value"
+          >
             <div
               v-for="(paramType, paramName) in rules[field.value].required_params_types"
-              :key="paramName"
+              :key="field.value + ':' + paramName"
               class="param-row"
             >
               <label class="param-label">{{ paramName }}</label>
@@ -138,7 +142,7 @@
                   type="text"
                   class="param-input"
                   v-model="field.params[paramName]"
-                  :placeholder="String(paramType)"
+                  :placeholder="getPlaceholderForParam(paramName)"
                 />
               </template>
             </div>
@@ -343,6 +347,38 @@ function getParamInputType(paramType) {
   return 'text'
 }
 
+// Placeholder with examples for parameter inputs
+function getPlaceholderForParam(paramName) {
+  if (paramName == 'min_relative_stake' || paramName == 'min_coverage_percentage') return 'e.g 0.7'
+  if (
+    paramName == 'attribute_key' ||
+    paramName == 'activity' ||
+    paramName == 'activity1' ||
+    paramName == 'activity2'
+  )
+    return 'e.g. A'
+  if (
+    paramName == 'activities' ||
+    paramName == 'values' ||
+    paramName == 'act1' ||
+    paramName == 'act2'
+  )
+    return 'e.g. A, B'
+  if (paramName == 'variants') return 'e.g. (A, B), (B, C)'
+  if (paramName == 'relations') return "e.g. [('a','b'),('a','c')]"
+  if (paramName == 'dt1' || paramName == 'dt2') return 'e.g. 2010-01-01 00:00:00'
+  if (
+    paramName == 'min_size' ||
+    paramName == 'max_size' ||
+    paramName == 'min_occurences' ||
+    paramName == 'k'
+  )
+    return 'e.g. 5'
+  if (paramName == 'min_performance') return 'e.g. 1.0'
+  if (paramName == 'max_performance') return 'e.g. 3600.0'
+  if (paramName == 'admitted_traces') return 'e.g. [["...", "A", "B"]]'
+}
+
 function resolveCaseId(entry) {
   return (
     entry[caseKey.value] ??
@@ -391,8 +427,14 @@ onMounted(async () => {
   }
 })
 
-function onRuleChange(field) {
+const onRuleChange = (field) => {
+  const ruleDef = rules.value[field.value]
   field.params = {}
+  if (ruleDef && ruleDef.required_params_types) {
+    Object.keys(ruleDef.required_params_types).forEach((name) => {
+      field.params[name] = ''
+    })
+  }
 }
 
 function isBoolType(t) {
@@ -901,11 +943,13 @@ input {
   padding: 12px 14px;
   color: #0f172a;
 }
+
 .stats-title {
   font-size: 1rem;
   font-weight: 700;
   margin-bottom: 8px;
 }
+
 .stat-row {
   display: flex;
   justify-content: space-between;
@@ -913,12 +957,15 @@ input {
   padding: 4px 0;
   border-bottom: 1px solid #e2e8f0;
 }
+
 .stat-row:last-child {
   border-bottom: none;
 }
+
 .stat-value {
   font-weight: 700;
 }
+
 .export-error {
   color: #b91c1c;
   font-weight: 600;
@@ -1143,9 +1190,27 @@ button.FilterButton.selected,
   transform: scale(1.1);
 }
 
+.param-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.param-label {
+  min-width: 90px;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.param-input,
 .param-select {
+  flex: 1;
+  width: 100%;
   height: 30px;
-  margin-left: 6.5%;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 .scrollcontainer::-webkit-scrollbar,
@@ -1162,11 +1227,6 @@ button.FilterButton.selected,
 .scrollcontainer::-webkit-scrollbar-thumb:hover,
 .scrollcontent::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
-}
-
-.param-input {
-  width: auto;
-  margin-right: 6.5%;
 }
 
 .category-dialog-backdrop {
