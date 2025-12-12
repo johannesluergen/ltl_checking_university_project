@@ -27,7 +27,7 @@
 </template>
 
 <script setup>
-const props = defineProps({
+defineProps({
   caseEntry: {
     type: Object,
     default: null,
@@ -44,8 +44,7 @@ const props = defineProps({
   loading: Boolean,
 })
 
-const resolveCaseId = (entry) =>
-  entry?.case_id ?? entry?.ref_case_id ?? props.caseLabel ?? 'Unknown'
+const resolveCaseId = (entry) => entry
 </script>
 
 <style scoped>

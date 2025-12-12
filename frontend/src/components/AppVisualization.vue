@@ -365,7 +365,7 @@ function getPlaceholderForParam(paramName) {
   )
     return 'e.g. A, B'
   if (paramName == 'variants') return 'e.g. (A, B), (B, C)'
-  if (paramName == 'relations') return "e.g. [('a','b'),('a','c')]"
+  if (paramName == 'relations') return 'e.g. (A, B), (A, C)'
   if (paramName == 'dt1' || paramName == 'dt2') return 'e.g. 2010-01-01 00:00:00'
   if (
     paramName == 'min_size' ||
@@ -374,9 +374,11 @@ function getPlaceholderForParam(paramName) {
     paramName == 'k'
   )
     return 'e.g. 5'
+  if (paramName == 'min_occurrences') return 'e.g. 5'
+  if (paramName == 'path') return 'e.g source, target'
   if (paramName == 'min_performance') return 'e.g. 1.0'
   if (paramName == 'max_performance') return 'e.g. 3600.0'
-  if (paramName == 'admitted_traces') return 'e.g. [["...", "A", "B"]]'
+  if (paramName == 'admitted_traces') return 'e.g. (A, B, ...)'
 }
 
 function resolveCaseId(entry) {
@@ -653,6 +655,29 @@ function normalizeParamsForRule(ruleName, params) {
               .map((s) => s.trim())
               .map((s) => (s === '...' ? '...' : s))
               .filter((s) => s.length > 0)
+          )
+          .filter((arr) => arr.length > 0)
+
+        normalized[paramName] = tuples
+      }
+
+      continue
+    }
+
+    // ('a','b'),('a','c') -> [['a','b'], ['a','c']]
+    if (typeStr.includes('list_of_tuples_of_two_str')) {
+      if (Array.isArray(value)) {
+        normalized[paramName] = value
+        continue
+      }
+
+      if (typeof value === 'string') {
+        const tuples = [...value.matchAll(/\(([^)]*)\)/g)]
+          .map((m) =>
+            m[1]
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           )
           .filter((arr) => arr.length > 0)
 
