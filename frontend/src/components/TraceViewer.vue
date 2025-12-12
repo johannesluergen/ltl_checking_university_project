@@ -28,7 +28,7 @@
   </div>
 
   <div v-else>
-    <em>Kein Trace geladen</em>
+    <em>No Trace Loaded</em>
   </div>
   <div v-if="deviations">
     <h3>Deviation View</h3>
@@ -84,8 +84,27 @@
             }
 
             try {
-            const res = await axios.get(`${API_BASE}/trace/${newCaseId}`)
-            trace.value = res.data
+        const res = await axios.get(`${API_BASE}/trace/${newCaseId}`)
+        const data = res.data || {}
+
+        // Normalize trace payload: ensure consistent field names
+        const normalized = { ...data }
+        // normalized case id / status fallbacks
+        normalized.case_id =
+          data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
+        normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+
+        // normalize events array and ensure each event has an `activity` property
+        normalized.events = (data.events || []).map((ev) => {
+          const e = { ...ev }
+          e.activity =
+            e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
+          e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
+          e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
+          return e
+        })
+
+        trace.value = normalized
             } catch (err) {
             console.error('Failed to load trace', err)
             trace.value = null

@@ -163,9 +163,16 @@
         </div>
         <div v-else class="cases">
           <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
-            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-            <p>Activities:</p>
-            <ul>{{ activityDisplay(entry) }}</ul>
+            <div class="case-header">
+              Case ID: {{ resolveCaseId(entry) }}
+              <Button label="Trace" class="FilterButton" style="float:right" @click="openTrace(resolveCaseId(entry))" />
+            </div>
+            <div style="margin-top:6px">
+              <strong>Activities:</strong>
+              <div class="activities" style="margin-top:6px">
+                <span class="activity">{{ activityDisplay(entry) }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -182,9 +189,16 @@
         </div>
         <div v-else class="cases">
           <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
-            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-            <p>Activities:</p>
-            <ul>{{ activityDisplay(entry) }}</ul>
+            <div class="case-header">
+              Case ID: {{ resolveCaseId(entry) }}
+              <Button label="Trace" class="FilterButton" style="float:right" @click="openTrace(resolveCaseId(entry))" />
+            </div>
+            <div style="margin-top:6px">
+              <strong>Activities:</strong>
+              <div class="activities" style="margin-top:6px">
+                <span class="activity">{{ activityDisplay(entry) }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -193,6 +207,18 @@
   <!-- /evaluation_Window -->
 
   <!-- Saved Filters Dialog -->
+  <Dialog
+    v-model:visible="traceDialogVisible"
+    header="Trace Viewer"
+    :modal="true"
+    :closable="true"
+    :style="{ width: '700px' }"
+  >
+    <div style="min-height:300px">
+      <TraceViewer :caseId="selectedCase" />
+    </div>
+  </Dialog>
+
   <Dialog
     v-model:visible="savedFilterDialogVisible"
     header="Choose saved filter"
@@ -229,6 +255,7 @@
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import TraceViewer from './TraceViewer.vue'
 import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
@@ -243,6 +270,8 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
+const traceDialogVisible = ref(false)
+const selectedCase = ref(null)
 
 const emit = defineEmits(['applyFilter'])
 
@@ -298,9 +327,26 @@ function statusValue(entry) {
 
 // Activity display
 function activityDisplay(entry) {
+  if (!entry) return 'No Activities'
+
+  // If the case preview provides an events array, extract activity names
+  if (entry.events && Array.isArray(entry.events) && entry.events.length) {
+    const activities = entry.events
+      .map((e) =>
+        e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
+      )
+      .filter((a) => !!a)
+    return activities.length ? activities.join(' → ') : 'No Activities'
+  }
+
+  // If activity is a list on the entry
+  if (Array.isArray(entry.activity)) {
+    return entry.activity.join(' → ')
+  }
+
+  // Fallback to common activity field names
   return (
-    entry['activity'] ??
-    'No Activities'
+    entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
   )
 }
 
@@ -321,6 +367,11 @@ function addFieldPair() {
   if (fields.value.length > 1) {
     operators.value.push('AND')
   }
+}
+
+function openTrace(caseId) {
+  selectedCase.value = caseId
+  traceDialogVisible.value = true
 }
 
 onMounted(async () => {
