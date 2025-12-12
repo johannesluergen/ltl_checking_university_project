@@ -76,10 +76,14 @@
           </div>
 
           <!-- PARAMETER-BLOCK -->
-          <div v-if="field.value && rules[field.value]?.required_params_types" class="param-block">
+          <div
+            v-if="field.value && rules[field.value]?.required_params_types"
+            class="param-block"
+            :key="field.value"
+          >
             <div
               v-for="(paramType, paramName) in rules[field.value].required_params_types"
-              :key="paramName"
+              :key="field.value + ':' + paramName"
               class="param-row"
             >
               <label class="param-label">{{ paramName }}</label>
@@ -138,7 +142,7 @@
                   type="text"
                   class="param-input"
                   v-model="field.params[paramName]"
-                  :placeholder="String(paramType)"
+                  :placeholder="getPlaceholderForParam(paramName)"
                 />
               </template>
             </div>
@@ -195,7 +199,12 @@
           No cases satisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in satCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            @click="clickOnCase(entry)"
+          >
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
           </div>
         </div>
@@ -212,7 +221,12 @@
           No cases dissatisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in nsatCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            @click="clickOnCase(entry)"
+          >
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
           </div>
         </div>
@@ -253,6 +267,31 @@
       </div>
     </div>
   </Dialog>
+
+  <!-- Category-Selection -->
+  <div
+    v-if="isCategoryDialogOpen"
+    class="category-dialog-backdrop"
+    @click.self="cancelDialogCategory"
+  >
+    <div class="category-dialog">
+      <h3>Select category</h3>
+      <label class="category-dialog-label">
+        Category:
+        <select v-model="selectedCategory">
+          <option value="all">all</option>
+          <option value="mixed">mixed</option>
+          <option value="pure_SAT">pure_SAT</option>
+          <option value="pure_NSAT">pure_NSAT</option>
+        </select>
+      </label>
+
+      <div class="category-dialog-actions">
+        <button type="button" @click="cancelDialogCategory">Cancel</button>
+        <button type="button" @click="confirmCategory">Show variants</button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup>
@@ -272,8 +311,11 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
+const isCategoryDialogOpen = ref(false)
+const dialogCaseEntry = ref(null)
+const selectedCategory = ref('all')
 
-const emit = defineEmits(['applyFilter'])
+const emit = defineEmits(['applyFilter', 'case_selected'])
 
 const props = defineProps({
   file: String,
@@ -303,6 +345,38 @@ function getParamInputType(paramType) {
   if (typeStr.includes('cases_or_events')) return 'cases_events'
 
   return 'text'
+}
+
+// Placeholder with examples for parameter inputs
+function getPlaceholderForParam(paramName) {
+  if (paramName == 'min_relative_stake' || paramName == 'min_coverage_percentage') return 'e.g 0.7'
+  if (
+    paramName == 'attribute_key' ||
+    paramName == 'activity' ||
+    paramName == 'activity1' ||
+    paramName == 'activity2'
+  )
+    return 'e.g. A'
+  if (
+    paramName == 'activities' ||
+    paramName == 'values' ||
+    paramName == 'act1' ||
+    paramName == 'act2'
+  )
+    return 'e.g. A, B'
+  if (paramName == 'variants') return 'e.g. (A, B), (B, C)'
+  if (paramName == 'relations') return "e.g. [('a','b'),('a','c')]"
+  if (paramName == 'dt1' || paramName == 'dt2') return 'e.g. 2010-01-01 00:00:00'
+  if (
+    paramName == 'min_size' ||
+    paramName == 'max_size' ||
+    paramName == 'min_occurences' ||
+    paramName == 'k'
+  )
+    return 'e.g. 5'
+  if (paramName == 'min_performance') return 'e.g. 1.0'
+  if (paramName == 'max_performance') return 'e.g. 3600.0'
+  if (paramName == 'admitted_traces') return 'e.g. [["...", "A", "B"]]'
 }
 
 function resolveCaseId(entry) {
@@ -353,8 +427,14 @@ onMounted(async () => {
   }
 })
 
-function onRuleChange(field) {
+const onRuleChange = (field) => {
+  const ruleDef = rules.value[field.value]
   field.params = {}
+  if (ruleDef && ruleDef.required_params_types) {
+    Object.keys(ruleDef.required_params_types).forEach((name) => {
+      field.params[name] = ''
+    })
+  }
 }
 
 function isBoolType(t) {
@@ -684,6 +764,25 @@ async function deleteSavedFilter(index) {
     console.error('Error deleting saved filter', e)
   }
 }
+
+function clickOnCase(entry) {
+  dialogCaseEntry.value = entry
+  isCategoryDialogOpen.value = true
+  selectedCategory.value = 'all'
+}
+
+// Function to emit caseId for showing variants when clicking on a case
+function confirmCategory() {
+  if (!dialogCaseEntry.value) return
+  emit('case_selected', { entry: dialogCaseEntry.value, category: selectedCategory.value })
+  isCategoryDialogOpen.value = false
+  dialogCaseEntry.value = null
+}
+
+function cancelDialogCategory() {
+  isCategoryDialogOpen.value = false
+  dialogCaseEntry.value = null
+}
 </script>
 
 <style scoped>
@@ -844,11 +943,13 @@ input {
   padding: 12px 14px;
   color: #0f172a;
 }
+
 .stats-title {
   font-size: 1rem;
   font-weight: 700;
   margin-bottom: 8px;
 }
+
 .stat-row {
   display: flex;
   justify-content: space-between;
@@ -856,12 +957,15 @@ input {
   padding: 4px 0;
   border-bottom: 1px solid #e2e8f0;
 }
+
 .stat-row:last-child {
   border-bottom: none;
 }
+
 .stat-value {
   font-weight: 700;
 }
+
 .export-error {
   color: #b91c1c;
   font-weight: 600;
@@ -1086,9 +1190,27 @@ button.FilterButton.selected,
   transform: scale(1.1);
 }
 
+.param-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.param-label {
+  min-width: 90px;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.param-input,
 .param-select {
+  flex: 1;
+  width: 100%;
   height: 30px;
-  margin-left: 6.5%;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 .scrollcontainer::-webkit-scrollbar,
@@ -1107,8 +1229,55 @@ button.FilterButton.selected,
   background: #a8a8a8;
 }
 
-.param-input {
-  width: auto;
-  margin-right: 6.5%;
+.category-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1500;
+}
+
+.category-dialog {
+  background: #ffffff;
+  padding: 16px 20px;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.4);
+  min-width: 320px;
+  max-width: 400px;
+}
+
+.category-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: black;
+}
+
+.category-dialog-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: black;
+}
+
+.category-dialog-label select {
+  flex: 1;
+}
+
+.category-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.category-dialog-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
 }
 </style>
