@@ -2,7 +2,7 @@
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
     <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
-    <Button label="Trace Viewer" class="Saving-Button" style="margin-left:8px" @click="openAllTraces" />
+    <!-- Per-case Trace buttons are shown on each case card; remove global Trace Viewer button -->
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <div class="export-error" v-if="exportError">{{ exportError }}</div>
       <Button label="Export" class="Export-Button" />
@@ -10,7 +10,7 @@
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div v-if="logStats && windowWidth >= 1500" class="stats-panel" @mouseenter.stop.prevent="showExportMenu = false">
+      <div class="stats-panel" v-if="logStats && showStatsInVisualization" @mouseenter.stop.prevent="showExportMenu = false">
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>
@@ -30,7 +30,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </div> 
 
   <!-- Filter Box -->
   <div class="evaluation_Window">
@@ -165,10 +165,18 @@
           No cases satisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in satCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            role="button"
+            tabindex="0"
+            @click="openTrace(resolveCaseId(entry))"
+            @keydown.enter="openTrace(resolveCaseId(entry))"
+          >
             <div class="case-header">
-              Case ID: {{ resolveCaseId(entry) }}
-            </div>
+                Case ID: {{ resolveCaseId(entry) }}
+              </div>
             <div style="margin-top:6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top:6px">
@@ -190,10 +198,18 @@
           No cases dissatisfy the current rule yet.
         </div>
         <div v-else class="cases">
-          <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
+          <div
+            v-for="entry in nsatCases"
+            :key="entryKey(entry)"
+            class="case-card"
+            role="button"
+            tabindex="0"
+            @click="openTrace(resolveCaseId(entry))"
+            @keydown.enter="openTrace(resolveCaseId(entry))"
+          >
             <div class="case-header">
-              Case ID: {{ resolveCaseId(entry) }}
-            </div>
+                Case ID: {{ resolveCaseId(entry) }}
+              </div>
             <div style="margin-top:6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top:6px">
@@ -274,6 +290,18 @@ const savedFilterDialogVisible = ref(false)
 const traceDialogVisible = ref(false)
 const selectedCase = ref(null)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+
+// When the window width becomes <= 2/3 of the physical screen width,
+// hide the stats panel here and show it in the sidebar instead.
+const showStatsInVisualization = computed(() => {
+  try {
+    const screenWidth = typeof window !== 'undefined' && window.screen && window.screen.width ? window.screen.width : 1920
+    const threshold = Math.floor(screenWidth * (2 / 3))
+    return windowWidth.value > threshold
+  } catch (e) {
+    return true
+  }
+})
 
 const emit = defineEmits(['applyFilter'])
 
@@ -952,6 +980,17 @@ h2 {
   border-radius: 10px;
   padding: 12px;
   background: #fff;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.12s ease;
+}
+
+.case-card:focus {
+  outline: 3px solid rgba(34, 211, 122, 0.25);
+}
+
+.case-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.06);
 }
 
 .case-header {
@@ -1079,9 +1118,4 @@ button.FilterButton.selected {
   background: #a8a8a8;
 }
 
-@media (max-width: 2000px) {
-  .stats-panel {
-    display: none;
-  }
-}
 </style>

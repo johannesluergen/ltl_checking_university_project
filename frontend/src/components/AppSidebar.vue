@@ -28,37 +28,37 @@
       </Dialog>
     </div>
 
-    <nav class="menu-items">
-      <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
-      
-      <!-- Stats Panel (small window) -->
-      <div v-if="logStats && windowWidth < 2000" class="stats-panel-sidebar">
-        <div class="stats-title">Log Statistics</div>
-        <div class="stat-row">
-          <span>Avg. trace</span>
-          <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Med. trace</span>
-          <span class="stat-value">{{ logStats.median_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Min. trace</span>
-          <span class="stat-value">{{ logStats.min_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Max. trace</span>
-          <span class="stat-value">{{ logStats.max_trace_length }}</span>
-        </div>
-      </div>
-    </nav>
+        <nav class="menu-items">
+          <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
+
+          <!-- Stats Panel: visible in the sidebar when window is <= 2/3 of the screen width -->
+          <div v-if="showStatsInSidebar" class="stats-panel-sidebar">
+            <div class="stats-title">Global Log Statistics</div>
+            <div class="stat-row">
+              <span>Avg. trace length</span>
+              <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Med. trace length</span>
+              <span class="stat-value">{{ logStats.median_trace_length }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Min. trace length</span>
+              <span class="stat-value">{{ logStats.min_trace_length }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Max. trace length</span>
+              <span class="stat-value">{{ logStats.max_trace_length }}</span>
+            </div>
+          </div>
+        </nav>
       
       <Guide v-model:guideVisible="guideVisible" />
     </aside>
   </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import UploadWindow from '@/components/UploadWindow.vue'
@@ -71,6 +71,17 @@ const is_expanded = ref(false)
 const uploadVisible = ref(false)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 const logStats = ref(null)
+
+// Show the stats in the sidebar when the window width is <= 2/3 of the physical screen width
+const showStatsInSidebar = computed(() => {
+  try {
+    const screenWidth = typeof window !== 'undefined' && window.screen && window.screen.width ? window.screen.width : 1920
+    const threshold = Math.floor(screenWidth * (2 / 3))
+    return !!logStats.value && windowWidth.value <= threshold
+  } catch (e) {
+    return !!logStats.value
+  }
+})
 
 const emit = defineEmits(['uploadedEventLog'])
 
