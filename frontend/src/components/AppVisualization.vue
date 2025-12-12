@@ -2,6 +2,7 @@
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
     <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
+    <Button label="Trace Viewer" class="Saving-Button" style="margin-left:8px" @click="openAllTraces" />
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <div class="export-error" v-if="exportError">{{ exportError }}</div>
       <Button label="Export" class="Export-Button" />
@@ -23,7 +24,7 @@
           <span>Min. trace length</span>
           <span class="stat-value">{{ logStats.min_trace_length }}</span>
         </div>
-        <div class="stat-row">
+        <div v class="stat-row">
           <span>Max. trace length</span>
           <span class="stat-value">{{ logStats.max_trace_length }}</span>
         </div>
@@ -165,7 +166,6 @@
           <div v-for="entry in satCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">
               Case ID: {{ resolveCaseId(entry) }}
-              <Button label="Trace" class="FilterButton" style="float:right" @click="openTrace(resolveCaseId(entry))" />
             </div>
             <div style="margin-top:6px">
               <strong>Activities:</strong>
@@ -191,7 +191,6 @@
           <div v-for="entry in nsatCases" :key="entryKey(entry)" class="case-card">
             <div class="case-header">
               Case ID: {{ resolveCaseId(entry) }}
-              <Button label="Trace" class="FilterButton" style="float:right" @click="openTrace(resolveCaseId(entry))" />
             </div>
             <div style="margin-top:6px">
               <strong>Activities:</strong>
@@ -215,7 +214,7 @@
     :style="{ width: '700px' }"
   >
     <div style="min-height:300px">
-      <TraceViewer :caseId="selectedCase" />
+      <TraceViewer :caseId="selectedCase" :cases="props.cases" />
     </div>
   </Dialog>
 
@@ -371,6 +370,11 @@ function addFieldPair() {
 
 function openTrace(caseId) {
   selectedCase.value = caseId
+  traceDialogVisible.value = true
+}
+
+function openAllTraces() {
+  selectedCase.value = null
   traceDialogVisible.value = true
 }
 
