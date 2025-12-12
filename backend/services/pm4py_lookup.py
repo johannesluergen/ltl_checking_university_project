@@ -248,7 +248,7 @@ pm4py_lookup_table = {
             "Filters the event log based on the performance of specified paths.\n\nIf keep=True, retains cases having the specified path (tuple of 2 activities) with a duration between min_performance and max_performance.\nIf keep=False, discards cases having the specified path with a duration between min_performance and max_performance."
             "\n\n"
             "Required Parameters:\n"
-            "- path – Tuple of two activity names. E.g., if 'source' and 'target' were real activities in the log, a valid input for path would be: (source,target)\n"
+            "- path – Tuple of two activity names. E.g., if 'source' and 'target' were real activities in the log, a valid input for path would be: source, target\n"
             "- min_performance (float) – Minimum allowed performance of the path. Base unit is seconds, so 1.0 == 1 second.\n"
             "- max_performance (float) – Maximum allowed performance of the path. Base unit is seconds, so 3600.0 == 1 hour.\n"
             "- keep (bool) – Boolean indicating whether to keep (if True) or discard (if False) the cases with the specified performance."
