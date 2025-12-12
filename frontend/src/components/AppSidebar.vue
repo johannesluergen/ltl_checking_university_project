@@ -30,22 +30,47 @@
 
     <nav class="menu-items">
       <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
+      
+      <!-- Stats Panel (small window) -->
+      <div v-if="logStats && windowWidth < 2000" class="stats-panel-sidebar">
+        <div class="stats-title">Log Statistics</div>
+        <div class="stat-row">
+          <span>Avg. trace</span>
+          <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Med. trace</span>
+          <span class="stat-value">{{ logStats.median_trace_length }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Min. trace</span>
+          <span class="stat-value">{{ logStats.min_trace_length }}</span>
+        </div>
+        <div class="stat-row">
+          <span>Max. trace</span>
+          <span class="stat-value">{{ logStats.max_trace_length }}</span>
+        </div>
+      </div>
     </nav>
-
-    <Guide v-model:guideVisible="guideVisible" />
-  </aside>
-</template>
+      
+      <Guide v-model:guideVisible="guideVisible" />
+    </aside>
+  </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import UploadWindow from '@/components/UploadWindow.vue'
 import Guide from '@/components/AppGuide.vue'
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+
 const guideVisible = ref(false)
 const is_expanded = ref(false)
 const uploadVisible = ref(false)
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+const logStats = ref(null)
 
 const emit = defineEmits(['uploadedEventLog'])
 
@@ -57,6 +82,29 @@ function handleUploaded(payload) {
   uploadVisible.value = false
   emit('uploadedEventLog', payload)
 }
+
+async function fetchLogStats() {
+  try {
+    const resp = await fetch(`${API_BASE}/eventlog/stats`)
+    if (!resp.ok) return
+    logStats.value = await resp.json()
+  } catch (err) {
+    console.error('Failed to load log stats', err)
+  }
+}
+
+onMounted(async () => {
+  // Fetch initial stats
+  await fetchLogStats()
+
+  // Track window width for responsive stats-panel
+  const handleResize = () => {
+    windowWidth.value = window.innerWidth
+  }
+  window.addEventListener('resize', handleResize)
+  
+  return () => window.removeEventListener('resize', handleResize)
+})
 </script>
 
 <style scoped>
@@ -181,5 +229,41 @@ aside.is_expanded .menu-list {
 
 .menu-link:hover {
   text-decoration: underline;
+}
+
+.stats-panel-sidebar {
+  position: absolute;
+  bottom: 150px;
+  left: 8px;
+  width: calc(100% - 16px);
+  background: white;
+  border: 2px solid #0f172a;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  padding: 10px 12px;
+  color: #0f172a;
+}
+
+.stats-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.75rem;
+}
+
+.stat-row:last-child {
+  border-bottom: none;
+}
+
+.stat-value {
+  font-weight: 700;
 }
 </style>

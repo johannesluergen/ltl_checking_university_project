@@ -10,7 +10,7 @@
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div class="stats-panel" v-if="logStats" @mouseenter.stop.prevent="showExportMenu = false">
+      <div v-if="logStats && windowWidth >= 1500" class="stats-panel" @mouseenter.stop.prevent="showExportMenu = false">
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>
@@ -24,7 +24,7 @@
           <span>Min. trace length</span>
           <span class="stat-value">{{ logStats.min_trace_length }}</span>
         </div>
-        <div v class="stat-row">
+        <div class="stat-row">
           <span>Max. trace length</span>
           <span class="stat-value">{{ logStats.max_trace_length }}</span>
         </div>
@@ -138,16 +138,18 @@
           @click="openSavedFiltersDialog"
         />
 
-        <!-- ADD FIELD -->
-        <Button
-          label="+"
-          @click="addFieldPair"
-          :disabled="fields.length >= MAX_FIELDS"
-          class="AddButton"
-        />
+        <!-- ADD FIELD & APPLY WRAPPER -->
+        <div class="button-row">
+          <Button
+            label="+"
+            @click="addFieldPair"
+            :disabled="fields.length >= MAX_FIELDS"
+            class="AddButton"
+          />
 
-        <!-- APPLY -->
-        <Button label="Apply" @click="apply" class="ApplyButton" />
+          <!-- APPLY -->
+          <Button label="Apply" @click="apply" class="ApplyButton" />
+        </div>
       </div>
       <!-- /FilterApplication -->
     </div>
@@ -271,6 +273,7 @@ const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
 const traceDialogVisible = ref(false)
 const selectedCase = ref(null)
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 
 const emit = defineEmits(['applyFilter'])
 
@@ -287,13 +290,6 @@ const props = defineProps({
 const caseKey = computed(() => {
   return props.mapping?.caseId || 'case_id'
 })
-
-// For loading activities
-// data(){
-//   return {
-//     cases: []
-//   }
-// }
 
 
 function setOperator(index, op) {
@@ -385,6 +381,13 @@ onMounted(async () => {
   } catch (err) {
     console.error('Failed to load filter rules.', err)
   }
+
+  // Track window width for responsive stats-panel
+  const handleResize = () => {
+    windowWidth.value = window.innerWidth
+  }
+  window.addEventListener('resize', handleResize)
+  return () => window.removeEventListener('resize', handleResize)
 })
 
 function onRuleChange(field) {
@@ -1044,6 +1047,22 @@ button.FilterButton.selected {
   margin-left: 2.5%;
 }
 
+.options {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7.5px;
+  margin-top: 10px;
+}
+
+.button-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+
 .scrollcontainer::-webkit-scrollbar,
 .scrollcontent::-webkit-scrollbar {
   width: 10px;
@@ -1058,5 +1077,11 @@ button.FilterButton.selected {
 .scrollcontainer::-webkit-scrollbar-thumb:hover,
 .scrollcontent::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
+}
+
+@media (max-width: 2000px) {
+  .stats-panel {
+    display: none;
+  }
 }
 </style>
