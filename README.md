@@ -62,6 +62,7 @@ ltl/
 ├── testing/
 │   └──test_files                # some event log files for testing
 │   └──integration_tests         # some integration tests of our API
+│   └──performance_tests         # some performance testing of our API
 ├── uploads/                     # Runtime storage for uploaded and mapped event logs
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
 │   ├── pre-commit
