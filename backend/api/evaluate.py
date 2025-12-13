@@ -320,6 +320,65 @@ def get_case_id_categories():
     return globalstate.case_id_category_mapping
 
 
+def _binary_search_index_of_id(
+    ref_case_id: str, case_id_idx: int, left_boundary: int, right_boundary: int
+) -> int:
+    """uses binary search on the filtered_log to quickly find an index of a row with a matching
+    case ID. Returns -1 if case ID not found (should not be the case the way we call it)"""
+    if left_boundary > right_boundary:
+        return -1
+
+    # calculate middle
+    middle = (
+        left_boundary + (right_boundary - left_boundary) // 2
+    )  # the middle will always round down
+    value = globalstate.filtered_log.iloc[middle, case_id_idx]
+
+    if value == ref_case_id:
+        return middle
+    elif value > ref_case_id:
+        right_boundary = middle - 1
+    elif value < ref_case_id:
+        left_boundary = middle + 1
+
+    # we only get here if we havent returned middle
+    return _binary_search_index_of_id(
+        ref_case_id=ref_case_id,
+        case_id_idx=case_id_idx,
+        left_boundary=left_boundary,
+        right_boundary=right_boundary,
+    )
+
+
+def _get_index_of_trace_start_in_filtered_log_binary_search(ref_case_id: str) -> int:
+    """
+    Several endpoints need to iterate over the filtered log to find the first entry of a certain
+    case ID. This helper function gets the index efficiently, using binary search to find the
+    case ID and then manually going back to the very first entry with that case ID
+    """
+    case_id_idx = globalstate.filtered_log.columns.get_loc(
+        globalstate.log_column_mapping["case_id"]
+    )
+
+    some_index_with_id = _binary_search_index_of_id(
+        ref_case_id=ref_case_id,
+        case_id_idx=case_id_idx,
+        left_boundary=0,
+        right_boundary=len(globalstate.filtered_log) - 1,
+    )
+
+    # may not be the first
+    while some_index_with_id > 0:
+        if globalstate.filtered_log.iloc[(some_index_with_id - 1), case_id_idx] == ref_case_id:
+            some_index_with_id -= 1
+        else:
+            # the prior index is a different case ID
+            break
+
+    # now, some_index_with_id is exactly the first index in filtered_log to have the ref_case_id
+    return some_index_with_id
+
+
 def _get_trace_of_case(ref_case_id: str) -> Tuple[str]:
     """This helper function retrieves the trace for ref_case_id. A trace (to give pm4py functions)
     is a tuple of strings, which are the activity names in order of their occurrence. This
@@ -333,8 +392,13 @@ def _get_trace_of_case(ref_case_id: str) -> Tuple[str]:
         globalstate.log_column_mapping["activity"]
     )
 
+    # use binary search helper function to make it more efficiently
+    starting_point = _get_index_of_trace_start_in_filtered_log_binary_search(ref_case_id)
+    if starting_point == -1:
+        raise ValueError(f"Binary Search problem, didnt find case ID: {ref_case_id}")
+
     found_case = False
-    for row in globalstate.filtered_log.itertuples(index=False, name=None):
+    for row in globalstate.filtered_log[starting_point:].itertuples(index=False, name=None):
         if (row[case_id_idx] != ref_case_id) and (not found_case):
             continue
         elif (row[case_id_idx] == ref_case_id) and (not found_case):
@@ -409,7 +473,10 @@ def get_variants_of_category(category: str, ref_case_id: str):
     # traces, so we pass it a list with the only entry being our reference trace (which itself is
     # a tuple of strings, as pm4py expects it)
     variants_param = []
-    variants_param.append(_get_trace_of_case(ref_case_id))
+    try:
+        variants_param.append(_get_trace_of_case(ref_case_id))
+    except ValueError as ve:
+        raise HTTPException(status_code=500, detail=f"Weird internal error: {ve}")
 
     # under all our assumptions, it would be a really weird bug if we had an empty trace given that
     # the ref_case_id was verified to exist in case_id_category_mapping
@@ -455,11 +522,17 @@ def _get_trace_interval_of_case_in_filtered_log(ref_case_id: str) -> Tuple[int]:
 
     found_case = False
     interval = [-1, 0]  # bad default value
-    current_row = 0
 
     # we can rely on filtered_log to be first-order ASC sorted by case_id,
     # second-order ASC sorted by timestamp
-    for row in globalstate.filtered_log.itertuples(index=False, name=None):
+    # use binary search helper function to make it more efficiently
+    starting_point = _get_index_of_trace_start_in_filtered_log_binary_search(ref_case_id)
+    if starting_point == -1:
+        raise ValueError(f"Binary Search problem, didnt find case ID: {ref_case_id}")
+    else:
+        current_row = starting_point
+
+    for row in globalstate.filtered_log[starting_point:].itertuples(index=False, name=None):
         if (row[case_id_idx] != ref_case_id) and (not found_case):
             current_row += 1
             continue
@@ -519,7 +592,11 @@ def get_trace_subset_of_filtered_log_for(ref_case_id):
             "case_id_category_mapping)",
         )
 
-    interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    try:
+        interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=500, detail=f"Weird internal error: {ve}")
+
     # sanity check interval
     if (
         (interval[0] < 0)
@@ -592,7 +669,11 @@ def find_breaking_point(ref_case_id: str):
             f"{category}. Should be 'pure_NSAT' instead!",
         )
 
-    interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    try:
+        interval = _get_trace_interval_of_case_in_filtered_log(ref_case_id)
+    except ValueError as ve:
+        raise HTTPException(status_code=500, detail=f"Weird internal error: {ve}")
+
     # sanity check interval
     if (
         (interval[0] < 0)
