@@ -211,6 +211,7 @@
             @click="openTrace(resolveCaseId(entry))"
             @keydown.enter="openTrace(resolveCaseId(entry))"
           >
+          <!-- @click="clickOnCase(entry)"   -->
             <div class="case-header">
                 Case ID: {{ resolveCaseId(entry) }}
               </div>
@@ -244,6 +245,7 @@
             @click="openTrace(resolveCaseId(entry))"
             @keydown.enter="openTrace(resolveCaseId(entry))"
           >
+          <!-- @click="clickOnCase(entry)" -->
             <div class="case-header">
                 Case ID: {{ resolveCaseId(entry) }}
               </div>
@@ -352,6 +354,10 @@ const savedFilterDialogVisible = ref(false)
 const traceDialogVisible = ref(false)
 const selectedCase = ref(null)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+const isCategoryDialogOpen = ref(false)
+const dialogCaseEntry = ref(null)
+const selectedCategory = ref('all')
+
 
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
