@@ -106,7 +106,7 @@ class Filter_Rule(BaseModel):
         if "attribute_key" in self.required_params.keys():
             if not (self.required_params["attribute_key"] in log.columns):
                 raise ValueError(
-                    f"{self.required_params["attribute_key"]} is not a valid "
+                    f"{self.required_params['attribute_key']} is not a valid "
                     "attribute_key! Must be a column name of the currently uploaded log!"
                 )
 

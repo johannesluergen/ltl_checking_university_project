@@ -2,9 +2,13 @@
   <div v-if="!props.caseId && props.cases && props.cases.length && !trace">
     <h3>All Cases</h3>
     <ul>
-      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom:6px">
-        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">View {{ resolveCaseIdFromEntry(c) }}</button>
-        <span style="margin-left:8px">- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span>
+      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
+        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
+          View {{ resolveCaseIdFromEntry(c) }}
+        </button>
+        <span style="margin-left: 8px"
+          >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
+        >
       </li>
     </ul>
   </div>
@@ -74,25 +78,16 @@
     <h3>Deviation View</h3>
 
     <ul>
-      <li
-        v-for="(d, i) in deviations"
-        :key="i"
-      >
+      <li v-for="(d, i) in deviations" :key="i">
         <span v-if="d.type === 'normal'">
-            {{ d.activity }}
+          {{ d.activity }}
         </span>
 
-        <span v-else-if="d.type === 'missing'">
-            Missing: {{ d.activity }}
-        </span>
+        <span v-else-if="d.type === 'missing'"> Missing: {{ d.activity }} </span>
 
-        <span v-else-if="d.type === 'extra'">
-            Extra: {{ d.activity }}
-        </span>
+        <span v-else-if="d.type === 'extra'"> Extra: {{ d.activity }} </span>
 
-        <span v-else>
-            Expected: {{ d.expected }} → Found: {{ d.actual }}
-        </span>
+        <span v-else> Expected: {{ d.expected }} → Found: {{ d.actual }} </span>
       </li>
     </ul>
   </div>
@@ -102,18 +97,71 @@
   import Button from 'primevue/button'
   import { defineProps, ref, watch, onUnmounted, computed, nextTick } from 'vue'
 
-    const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
-    const props = defineProps({
-      caseId: {
-        type: String,
-        required: false
-      },
-      cases: {
-        type: Array,
-        required: false,
-        default: () => []
-      }
+const props = defineProps({
+  caseId: {
+    type: String,
+    required: false,
+  },
+  cases: {
+    type: Array,
+    required: false,
+    default: () => [],
+  },
+})
+
+const trace = ref(null)
+const deviations = ref(null)
+const breakpointIndex = ref(null)
+
+let controller = null
+
+watch(
+  () => props.caseId,
+  async (newCaseId) => {
+    if (controller) {
+      controller.abort()
+      controller = null
+    }
+    if (!newCaseId) {
+      trace.value = null
+      return
+    }
+
+    controller = new AbortController()
+    await loadTrace(newCaseId, controller.signal)
+    controller = null
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  if (controller) controller.abort()
+})
+
+async function loadTrace(caseIdToLoad, signal) {
+  try {
+    const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(caseIdToLoad)}`
+    const resp = await fetch(url, { headers: { Accept: 'application/json' }, signal })
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '')
+      throw new Error(`Request failed: ${resp.status} ${resp.statusText} - ${text}`)
+    }
+    const data = await resp.json().catch(() => ({}))
+
+    const normalized = { ...data }
+    normalized.case_id =
+      data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
+    normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+
+    normalized.events = (data.events || []).map((ev) => {
+      const e = { ...ev }
+      e.activity =
+        e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
+      e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
+      e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
+      return e
     })
 
     const trace = ref(null)
@@ -144,30 +192,39 @@
       }
     })
 
-    let controller = null
+    trace.value = normalized
+  } catch (err) {
+    if (err.name === 'AbortError') return
+    console.error('Failed to load trace', err)
+    trace.value = null
+  }
+}
 
-    watch(
-        () => props.caseId,
-        async (newCaseId) => {
-          if (controller) {
-            controller.abort()
-            controller = null
-          }
-          if (!newCaseId) {
-            trace.value = null
-            return
-          }
+function formatTimestamp(ts) {
+  try {
+    return new Date(ts).toLocaleString()
+  } catch {
+    return ts
+  }
+}
 
-          controller = new AbortController()
-          await loadTrace(newCaseId, controller.signal)
-          controller = null
-        },
-        { immediate: true }
-    )
+function resolveCaseIdFromEntry(entry) {
+  return (
+    entry?.case_id ??
+    entry?.caseId ??
+    entry?.['case:concept:name'] ??
+    entry?.case ??
+    entry?.id ??
+    'Unknown'
+  )
+}
 
-    onUnmounted(() => {
-      if (controller) controller.abort()
-    })
+// Breakpoint handling
+function setBreakpoint(idx) {
+  if (!trace.value || !trace.value.events) return
+  if (idx < 0 || idx >= trace.value.events.length) return
+  breakpointIndex.value = idx
+}
 
     async function loadTrace(caseIdToLoad, signal) {
       try {
@@ -223,6 +280,7 @@
         trace.value = null
       }
     }
+  }
 
     function formatTimestamp(ts) {
         try {

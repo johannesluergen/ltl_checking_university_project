@@ -42,6 +42,7 @@
 <script setup>
 import { defineProps, ref } from 'vue'
 import Button from 'primevue/button'
+import { apiRequest, API_BASE } from '@/utils/api'
 
 const props = defineProps({
   file: String,
@@ -70,7 +71,6 @@ async function apply() {
     return
   }
 
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
   const payload = {
     file: props.file,
     file_type: props.fileType,
@@ -83,18 +83,11 @@ async function apply() {
   }
   submitting.value = true
   try {
-    const resp = await fetch(`${API_BASE}/eventlog/map`, {
+    const data = await apiRequest(`${API_BASE}/eventlog/map`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-    const data = await resp.json().catch(() => null)
-    console.log(data)
-    if (!resp.ok) {
-      error.value = data?.detail || data?.message || 'Failed to apply mapping.'
-      submitting.value = false
-      return
-    }
     const returnedFile = data?.stored_file
     emit('mapped', {
       mapping: {
@@ -108,8 +101,8 @@ async function apply() {
 
     sessionStorage.removeItem('uploadColumns')
   } catch (e) {
-    console.error('Mapping request failed:', e)
-    error.value = 'Network error while applying mapping.'
+    console.error('Mapping request failed:', e?.payload || e)
+    error.value = e?.message || 'Network error while applying mapping.'
   } finally {
     submitting.value = false
   }
