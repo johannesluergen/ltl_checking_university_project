@@ -2,6 +2,7 @@
   <div class="header-bar">
     <label class="Filtering">Current filter: {{ currentFilterLabel }} </label>
     <Button label="Save filter" class="Saving-Button" @click="saveFilter" />
+    <!-- Per-case Trace buttons are shown on each case card; remove global Trace Viewer button -->
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <div class="export-error" v-if="exportError">{{ exportError }}</div>
       <Button label="Export" class="Export-Button" />
@@ -9,7 +10,7 @@
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div class="stats-panel" v-if="logStats" @mouseenter.stop.prevent="showExportMenu = false">
+      <div class="stats-panel" v-if="logStats && showStatsInVisualization" @mouseenter.stop.prevent="showExportMenu = false">
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>
@@ -29,7 +30,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </div> 
 
   <!-- Filter Box -->
   <div class="evaluation_Window">
@@ -174,16 +175,18 @@
           @click="openSavedFiltersDialog"
         />
 
-        <!-- ADD FIELD -->
-        <Button
-          label="+"
-          @click="addFieldPair"
-          :disabled="fields.length >= MAX_FIELDS"
-          class="AddButton"
-        />
+        <!-- ADD FIELD & APPLY WRAPPER -->
+        <div class="button-row">
+          <Button
+            label="+"
+            @click="addFieldPair"
+            :disabled="fields.length >= MAX_FIELDS"
+            class="AddButton"
+          />
 
-        <!-- APPLY -->
-        <Button label="Apply" @click="apply" class="ApplyButton" />
+          <!-- APPLY -->
+          <Button label="Apply" @click="apply" class="ApplyButton" />
+        </div>
       </div>
       <!-- /FilterApplication -->
     </div>
@@ -203,9 +206,20 @@
             v-for="entry in satCases"
             :key="entryKey(entry)"
             class="case-card"
-            @click="clickOnCase(entry)"
+            role="button"
+            tabindex="0"
+            @click="openTrace(resolveCaseId(entry))"
+            @keydown.enter="openTrace(resolveCaseId(entry))"
           >
-            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <div class="case-header">
+                Case ID: {{ resolveCaseId(entry) }}
+              </div>
+            <div style="margin-top:6px">
+              <strong>Activities:</strong>
+              <div class="activities" style="margin-top:6px">
+                <span class="activity">{{ activityDisplay(entry) }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -225,9 +239,20 @@
             v-for="entry in nsatCases"
             :key="entryKey(entry)"
             class="case-card"
-            @click="clickOnCase(entry)"
+            role="button"
+            tabindex="0"
+            @click="openTrace(resolveCaseId(entry))"
+            @keydown.enter="openTrace(resolveCaseId(entry))"
           >
-            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <div class="case-header">
+                Case ID: {{ resolveCaseId(entry) }}
+              </div>
+            <div style="margin-top:6px">
+              <strong>Activities:</strong>
+              <div class="activities" style="margin-top:6px">
+                <span class="activity">{{ activityDisplay(entry) }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -236,6 +261,18 @@
   <!-- /evaluation_Window -->
 
   <!-- Saved Filters Dialog -->
+  <Dialog
+    v-model:visible="traceDialogVisible"
+    header="Trace Viewer"
+    :modal="true"
+    :closable="true"
+    :style="{ width: '700px' }"
+  >
+    <div style="min-height:300px">
+      <TraceViewer :caseId="selectedCase" :cases="props.cases" />
+    </div>
+  </Dialog>
+
   <Dialog
     v-model:visible="savedFilterDialogVisible"
     header="Choose saved filter"
@@ -297,6 +334,7 @@
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import TraceViewer from './TraceViewer.vue'
 import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
@@ -311,9 +349,21 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
-const isCategoryDialogOpen = ref(false)
-const dialogCaseEntry = ref(null)
-const selectedCategory = ref('all')
+const traceDialogVisible = ref(false)
+const selectedCase = ref(null)
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+
+// When the window width becomes <= 2/3 of the physical screen width,
+// hide the stats panel here and show it in the sidebar instead.
+const showStatsInVisualization = computed(() => {
+  try {
+    const screenWidth = typeof window !== 'undefined' && window.screen && window.screen.width ? window.screen.width : 1920
+    const threshold = Math.floor(screenWidth * (2 / 3))
+    return windowWidth.value > threshold
+  } catch (e) {
+    return true
+  }
+})
 
 const emit = defineEmits(['applyFilter', 'case_selected'])
 
@@ -324,11 +374,13 @@ const props = defineProps({
   error: String,
   loading: Boolean,
   currentFilter: Object,
+  eventLog: Array,
 })
 
 const caseKey = computed(() => {
   return props.mapping?.caseId || 'case_id'
 })
+
 
 function setOperator(index, op) {
   const current = operators.value[index]
@@ -395,6 +447,31 @@ function statusValue(entry) {
   return entry['Satisfied?'] || entry.satisfied || entry.status || ''
 }
 
+// Activity display
+function activityDisplay(entry) {
+  if (!entry) return 'No Activities'
+
+  // If the case preview provides an events array, extract activity names
+  if (entry.events && Array.isArray(entry.events) && entry.events.length) {
+    const activities = entry.events
+      .map((e) =>
+        e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
+      )
+      .filter((a) => !!a)
+    return activities.length ? activities.join(' → ') : 'No Activities'
+  }
+
+  // If activity is a list on the entry
+  if (Array.isArray(entry.activity)) {
+    return entry.activity.join(' → ')
+  }
+
+  // Fallback to common activity field names
+  return (
+    entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
+  )
+}
+
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
 const nsatCases = computed(() =>
@@ -414,8 +491,14 @@ function addFieldPair() {
   }
 }
 
-function toggleNot(index) {
-  fields.value[index].isNot = !fields.value[index].isNot
+function openTrace(caseId) {
+  selectedCase.value = caseId
+  traceDialogVisible.value = true
+}
+
+function openAllTraces() {
+  selectedCase.value = null
+  traceDialogVisible.value = true
 }
 
 onMounted(async () => {
@@ -427,6 +510,13 @@ onMounted(async () => {
   } catch (err) {
     console.error('Failed to load filter rules.', err)
   }
+
+  // Track window width for responsive stats-panel
+  const handleResize = () => {
+    windowWidth.value = window.innerWidth
+  }
+  window.addEventListener('resize', handleResize)
+  return () => window.removeEventListener('resize', handleResize)
 })
 
 const onRuleChange = (field) => {
@@ -459,6 +549,7 @@ function apply() {
 
   emit('applyFilter', payload)
 }
+
 
 async function exportResult(kind) {
   showExportMenu.value = false
@@ -561,7 +652,7 @@ function describeFilterNode(node) {
   if (!node || typeof node !== 'object') return ''
 
   const type = String(node.type_of_node || '').toLowerCase()
-
+  
   if (type === 'leaf') {
     if (!node.filter_rule_name) return 'Leaf'
     return `${node.filter_rule_name}${describeParams(node.required_params)}`
@@ -578,7 +669,7 @@ function describeFilterNode(node) {
     const op = type.toUpperCase()
     return `(${describeFilterNode(left)} ${op} ${describeFilterNode(right)})`
   }
-
+  
   return ''
 }
 
@@ -716,7 +807,7 @@ async function saveFilter() {
   try {
     const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
     const activeFilter = await activeResp.json()
-
+    
     const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -777,7 +868,7 @@ async function deleteSavedFilter(index) {
     const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
       method: 'DELETE',
     })
-
+    
     if (!resp.ok) {
       const e = await resp.json()
       console.error('Failed to delete filter:', e)
@@ -1124,6 +1215,17 @@ h2 {
   border-radius: 10px;
   padding: 12px;
   background: #fff;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.12s ease;
+}
+
+.case-card:focus {
+  outline: 3px solid rgba(34, 211, 122, 0.25);
+}
+
+.case-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0,0,0,0.06);
 }
 
 .case-header {
@@ -1236,6 +1338,22 @@ button.FilterButton.selected,
   height: 30px;
   box-sizing: border-box;
   margin: 0;
+}
+
+.options {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7.5px;
+  margin-top: 10px;
+}
+
+.button-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
 }
 
 .scrollcontainer::-webkit-scrollbar,
