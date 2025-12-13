@@ -66,7 +66,7 @@ pm4py_lookup_table = {
             "\n\n"
             "Required Parameters:\n"
             "- min_relative_stake (float) – Minimum percentage of cases (expressed as a number between 0 and 1) in which the attribute should occur.\n"
-            "- attribute_key (str) – The attribute to filter.\n"
+            "- attribute_key (str) – The attribute to filter. E.g., if 'A' was a column name in the log, a valid input would be: A\n"
             '- level (str) – The level of the filter (if level="events", then events; if level="cases", then cases).'
         ),
         "required_params_mapping": {
@@ -86,7 +86,7 @@ pm4py_lookup_table = {
             "Filters cases that have a start activity in the provided list."
             "\n\n"
             "Required Parameters:\n"
-            "- activities – Collection of start activities (list or set of string values).\n"
+            "- activities – Collection of start activities. E.g., if 'A' and 'B' were activities in the log, a valid input would be: A, B\n"
             "- retain (bool) – If True, retains the traces containing the given start activities; if False, drops the traces."
         ),
         "required_params_mapping": {"activities": None, "retain": None},
@@ -98,7 +98,7 @@ pm4py_lookup_table = {
             "Filters cases that have an end activity in the provided list."
             "\n\n"
             "Required Parameters:\n"
-            "- activities – Collection of end activities (list or set of string values).\n"
+            "- activities – Collection of end activities. E.g., if 'A' and 'B' were activities in the log, a valid input would be: A, B\n"
             "- retain (bool) – If True, retains the traces containing the given end activities; if False, drops the traces."
         ),
         "required_params_mapping": {"activities": None, "retain": None},
@@ -110,8 +110,8 @@ pm4py_lookup_table = {
             "Filters a log object based on the values of a specified event attribute."
             "\n\n"
             "Required Parameters:\n"
-            "- attribute_key (str) – Attribute to filter.\n"
-            "- values – Admitted or forbidden values (list or set of string values).\n"
+            "- attribute_key (str) – Attribute to filter. E.g., if 'A' was a column name in the log, a valid input would be: A\n"
+            "- values – Admitted or forbidden values. E.g., if 'A' and 'B' were values in the attribute column, a valid input would be: A, B\n"
             "- level (str) – Specifies how the filter should be applied ('case' filters the cases where at least one occurrence happens; 'event' filters the events, potentially trimming the cases).\n"
             "- retain (bool) – Specifies if the values should be kept or removed."
         ),
@@ -134,8 +134,8 @@ pm4py_lookup_table = {
             "Filters a log based on the values of a specified trace attribute."
             "\n\n"
             "Required Parameters:\n"
-            "- attribute_key (str) – Attribute to filter.\n"
-            "- values – Collection of values to filter (list or set of string values).\n"
+            "- attribute_key (str) – Attribute to filter. E.g., if 'A' was a column name in the log, a valid input would be: A\n"
+            "- values – Collection of values to filter. E.g., if 'A' and 'B' were values in the attribute column, a valid input would be: A, B\n"
             "- retain (bool) – Boolean value indicating whether to keep or discard matching traces."
         ),
         "required_params_mapping": {"attribute_key": None, "values": None, "retain": None},
@@ -151,7 +151,7 @@ pm4py_lookup_table = {
             "Filters a log based on a specified set of variants."
             "\n\n"
             "Required Parameters:\n"
-            "- variants – Collection of variants to filter. A variant should be specified as a list of tuples (in JSON: array/list) of activity names (string), e.g., [('a', 'b', 'c')].\n"
+            "- variants – Collection of variants to filter. A single variant should be specified as a tuple of activity names. E.g., if 'A', 'B' and 'C' were activities in the log, a valid input of variants would be: (A,B), (B,C)\n"
             "- retain (bool) – Boolean indicating whether to retain (if True) or remove (if False) traces conforming to the specified variants."
         ),
         "required_params_mapping": {"variants": None, "retain": None},
@@ -160,10 +160,10 @@ pm4py_lookup_table = {
     },
     "filter_directly_follows_relation": {
         "description": (
-            "Retains traces that contain any of the specified 'directly follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>]."
+            "Retains traces that contain any of the specified 'directly follows' relations. For example, if relations were (a,b),(a,c) and the log contains traces [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces [<a,b,c>,<a,c,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of two-tuples/pairs (a(in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of two-tuples/pairs of activity names, representing allowed or forbidden paths. E.g., if 'a', 'b' and 'c' were activities in the log, a valid input for relations would be: (a,b), (a,c)\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
@@ -172,10 +172,10 @@ pm4py_lookup_table = {
     },
     "filter_eventually_follows_relation": {
         "description": (
-            "Retains traces that contain any of the specified 'eventually follows' relations. For example, if relations == [('a','b'),('a','c')] and log [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will contain traces describing [<a,b,c>,<a,c,b>,<a,d,b>]."
+            "Retains traces that contain any of the specified 'eventually follows' relations. For example, if relations were (a,b),(a,c) and the log contains traces [<a,b,c>,<a,c,b>,<a,d,b>], the resulting log will still contain these traces, i.e. [<a,b,c>,<a,c,b>,<a,d,b>]."
             "\n\n"
             "Required Parameters:\n"
-            "- relations – List of two-tuples/pairs (in JSON: array/list) of activity names (string), representing allowed or forbidden paths.\n"
+            "- relations – List of two-tuples/pairs of activity names, representing allowed or forbidden paths. E.g., if 'a', 'b' and 'c' were activities in the log, a valid input for relations would be: (a,b), (a,c)\n"
             "- retain (bool) – Boolean indicating whether the paths should be kept (if True) or removed (if False)."
         ),
         "required_params_mapping": {"relations": None, "retain": None},
@@ -187,8 +187,8 @@ pm4py_lookup_table = {
             "Filters a log based on a time interval."
             "\n\n"
             "Required Parameters:\n"
-            "- dt1 (str) – Left extreme of the interval. Should be a timestamp string that looks like this: '2010-01-01 00:00:00'\n"
-            "- dt2 (str) – Right extreme of the interval. Should be a timestamp string that looks like this: '2011-01-01 00:00:00'\n"
+            "- dt1 (str) – Left extreme of the interval. Should be a timestamp string that looks like this: 2010-01-01 00:00:00\n"
+            "- dt2 (str) – Right extreme of the interval. Should be a timestamp string that looks like this: 2011-01-01 00:00:00\n"
             "- mode (str) – Modality of filtering ('events', 'traces_contained', 'traces_intersecting'). - 'events': Any event that fits the time frame is retained. - 'traces_contained': Any trace completely contained in the timeframe is retained. - 'traces_intersecting': Any trace intersecting with the timeframe is retained."
         ),
         "required_params_mapping": {"dt1": None, "dt2": None, "mode": None},
@@ -197,11 +197,11 @@ pm4py_lookup_table = {
     },
     "filter_between": {
         "description": (
-            'Finds all the sub-cases leading from an event with activity "act1" to an event with activity "act2" in the log, and returns a log containing only them.\n\nExample:\nLog A B C D E F A B E F C A B F C B C B E F C\nact1 = {"B"} act2 = {"C"}\nReturned sub-cases: B C (from the first case) B E F C (from the second case) B F C (from the third case) B C (from the third case) B E F C (from the third case)'
+            'Finds all the sub-cases leading from an event with an activity in "act1" to an event with an activity in "act2" in the log (inclusive), and returns a log containing only them.\n\nExample:\nLet our log be <A B C D E F|A B E F C |A B F C B C B E F C>\nact1 = {"B"} act2 = {"C"}\nReturned sub-cases:\nB C (from the first case) B E F C (from the second case) B F C (from the third case) B C (from the third case) B E F C (from the third case)'
             "\n\n"
             "Required Parameters:\n"
-            "- act1 – List or set of Source activity strings.\n"
-            "- act2 – List or set of Target activity strings."
+            "- act1 – List of Source activity strings. E.g., if 'A' and 'B' were activities in the log, a valid input for act1 would be: A, B\n"
+            "- act2 – List of Target activity strings. E.g., if 'A' and 'B' were activities in the log, a valid input for act2 would be: A, B"
         ),
         "required_params_mapping": {"act1": None, "act2": None},
         "required_params_types": {"act1": "list_or_set_of_str", "act2": "list_or_set_of_str"},
@@ -236,7 +236,7 @@ pm4py_lookup_table = {
             "Filters the event log, keeping cases where the specified activity occurs at least min_occurrences times."
             "\n\n"
             "Required Parameters:\n"
-            "- activity (str) – Activity to consider.\n"
+            "- activity (str) – Activity to consider. E.g., if 'A' was an activity in the log, a valid input would be: A\n"
             "- min_occurrences (int) – Minimum desired number of occurrences."
         ),
         "required_params_mapping": {"activity": None, "min_occurrences": None},
@@ -248,7 +248,7 @@ pm4py_lookup_table = {
             "Filters the event log based on the performance of specified paths.\n\nIf keep=True, retains cases having the specified path (tuple of 2 activities) with a duration between min_performance and max_performance.\nIf keep=False, discards cases having the specified path with a duration between min_performance and max_performance."
             "\n\n"
             "Required Parameters:\n"
-            "- path – Tuple (in JSON: array/list) of two strings, namely of activity names (source_activity, target_activity).\n"
+            "- path – Tuple of two activity names. E.g., if 'source' and 'target' were real activities in the log, a valid input for path would be: source, target\n"
             "- min_performance (float) – Minimum allowed performance of the path. Base unit is seconds, so 1.0 == 1 second.\n"
             "- max_performance (float) – Maximum allowed performance of the path. Base unit is seconds, so 3600.0 == 1 hour.\n"
             "- keep (bool) – Boolean indicating whether to keep (if True) or discard (if False) the cases with the specified performance."
@@ -294,8 +294,8 @@ pm4py_lookup_table = {
             'Filters the log, keeping the prefixes leading up to a given activity. For example, for a log with traces: - A,B,C,D - A,B,Z,A,B,C,D - A,B,C,D,C,E,C,F\n\nThe prefixes to "C" are respectively: - A,B - A,B,Z,A,B - A,B'
             "\n\n"
             "Required Parameters:\n"
-            "- activity (str) – Target activity for the filter.\n"
-            "- strict (bool) – Applies the filter strictly, cutting the occurrences of the selected activity.\n"
+            "- activity (str) – Target activity for the filter. E.g., if 'A' was an activity in the log, a valid input would be: A\n"
+            "- strict (bool) – Applies the filter strictly, cutting the occurrences of the selected activity. ('A' itself would not be part of the filtered output)\n"
             "- first_or_last (str) – Decides if the 'first' or 'last' occurrence of an activity should be selected as the baseline for the filter."
         ),
         "required_params_mapping": {"activity": None, "strict": None, "first_or_last": None},
@@ -311,8 +311,8 @@ pm4py_lookup_table = {
             'Filters the log, keeping the suffixes starting from a given activity. For example, for a log with traces: - A,B,C,D - A,B,Z,A,B,C,D - A,B,C,D,C,E,C,F\n\nThe suffixes from "C" are respectively: - D - D - D,C,E,C,F'
             "\n\n"
             "Required Parameters:\n"
-            "- activity (str) – Target activity for the filter.\n"
-            "- strict (bool) – Applies the filter strictly, cutting the occurrences of the selected activity.\n"
+            "- activity (str) – Target activity for the filter. E.g., if 'A' was an activity in the log, a valid input would be: A\n"
+            "- strict (bool) – Applies the filter strictly, cutting the occurrences of the selected activity. ('A' itself would not be part of the filtered output)\n"
             "- first_or_last (str) – Decides if the 'first' or 'last' occurrence of an activity should be selected as the baseline for the filter."
         ),
         "required_params_mapping": {"activity": None, "strict": None, "first_or_last": None},
@@ -325,10 +325,10 @@ pm4py_lookup_table = {
     },
     "filter_trace_segments": {
         "description": (
-            'Filters an event log based on a set of trace segments. A trace is a sequence of activities and "..." where: - "..." before an activity indicates that other activities can precede the given activity. - "..." after an activity indicates that other activities can follow the given activity.\n\nExamples: - pm4py.filter_trace_segments(log, [["A", "B"]]) retains only cases with the exact process variant A,B. - pm4py.filter_trace_segments(log, [["...", "A", "B"]]) retains only cases ending with activities A,B. - pm4py.filter_trace_segments(log, [["A", "B", "..."]]) retains only cases starting with activities A,B. - pm4py.filter_trace_segments(log, [["...", "A", "B", "C", "..."], ["...", "D", "E", "F", "..."]]) retains cases where:\n\nAt any point, there is A followed by B followed by C,\nAnd at any other point, there is D followed by E followed by F.'
+            'Filters an event log based on a set of trace segments. A trace is a sequence of activities and "..." where: - "..." before an activity indicates that other activities can precede the given activity. - "..." after an activity indicates that other activities can follow the given activity.'
             "\n\n"
             "Required Parameters:\n"
-            "- admitted_traces – List that contains trace segments (which in turn are lists of activity name strings) to admit based on the criteria above.\n"
+            "- admitted_traces – List of trace segments to admit. Assuming 'A'-'F' are activities in the log, valid example inputs are..\n\n  (A,B)  -retains only cases with the exact process variant <A,B>\n  (...,A,B)  -retains only cases ending with activities A,B\n  (A,B,...)  -retains only cases starting with activities A,B\n  (...,A,B,C,...), (...,D,E,F,...)  -retains only cases with traces where:  At any point, there is A followed by B followed by C OR at any point, there is D followed by E followed by F.\n\n"
             "- positive (bool) – Boolean indicating whether to keep (if True) or discard (if False) the cases satisfying the filter."
         ),
         "required_params_mapping": {"admitted_traces": None, "positive": None},
@@ -337,11 +337,11 @@ pm4py_lookup_table = {
     },
     "filter_four_eyes_principle": {
         "description": (
-            "Filters out the cases of the log that violate the four-eyes principle on the provided activities."
+            "Filters out the cases of the log that violate the four-eyes principle on the provided activities. Strictly speaking, as default behaviour this function will also filter out cases of the log that dont even have both activity1 and activity2 in their trace."
             "\n\n"
             "Required Parameters:\n"
-            "- activity1 (str) – Name of first activity.\n"
-            "- activity2 (str) – Name of second activity.\n"
+            "- activity1 (str) – Name of first activity. E.g., if 'A' was an activity in the log, a valid input would be: A\n"
+            "- activity2 (str) – Name of second activity.E.g., if 'A' was an activity in the log, a valid input would be: A\n"
             "- keep_violations (bool) – Boolean indicating whether to discard (if False) or retain (if True) the violations."
         ),
         "required_params_mapping": {"activity1": None, "activity2": None, "keep_violations": None},
@@ -350,11 +350,11 @@ pm4py_lookup_table = {
     },
     "filter_activity_done_different_resources": {
         "description": (
-            "Filters the cases where an activity is performed by different resources multiple times."
+            "Filters the cases depending on whether an activity is performed multiple times by different resources."
             "\n\n"
             "Required Parameters:\n"
-            "- activity (str) – Activity to consider.\n"
-            "- keep_violations (bool) – Boolean indicating whether to discard (if False) or retain (if True) the violations."
+            "- activity (str) – Activity to consider. E.g., if 'A' was an activity in the log, a valid input would be: A\n"
+            "- keep_violations (bool) – Boolean. If true, keeps the cases where the activity is performed by multiple resource. If false, keeps the cases where the activity is NOT performed by multiple resources, and will as default behaviour also keep the cases where the activity is not even part of the trace."
         ),
         "required_params_mapping": {"activity": None, "keep_violations": None},
         "required_params_types": {"activity": str, "keep_violations": bool},

@@ -62,6 +62,7 @@ ltl/
 ├── testing/
 │   └──test_files                # some event log files for testing
 │   └──integration_tests         # some integration tests of our API
+│   └──performance_tests         # some performance testing of our API
 ├── uploads/                     # Runtime storage for uploaded and mapped event logs
 ├── .husky/                      # Git hooks (run pre-commit lint and commit-msg checks)
 │   ├── pre-commit
@@ -134,8 +135,11 @@ Inside activated venv, running
 python -m pytest testing/integration_tests
 # or, for more detailed output:
 python -m pytest testing/integration_tests -v -s
+
+# for certain performance measures, run the following (will take a bit longer)
+python -m pytest testing/performance_tests -v -s
 ```
-will run currently available integration tests with FastAPI's TestClient, which simulates a running HTTP server (no need for uvicorn here).
+will run currently available automated tests with FastAPI's TestClient, which simulates a running HTTP server (no need for uvicorn here).
 
 ---
 

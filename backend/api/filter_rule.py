@@ -33,7 +33,7 @@ def get_currently_active():
     return globalstate.currently_active_filter
 
 
-@router.get("/currently-active-with-parameters", response_model=Extended_Filter_Rule)
+@router.get("/currently-active-with-parameters")
 def get_currently_active_with_params():
     """
     This get route returns the JSON object of the currently_active_filter with its currently
@@ -90,7 +90,7 @@ def get_currently_active_with_params():
         }
     """
 
-    return globalstate.currently_active_filter_with_params
+    return globalstate.currently_active_filter_with_params.without_tuples()
 
 
 @router.put("/currently-active", status_code=204)
@@ -148,10 +148,18 @@ def update_currently_active(payload: dict):
             ]
         }
     """
+    # constraint: We only want to be able to update currently_active_filter when there is a log
+    # uploaded
+    if not (len(globalstate.current_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="Log must be uploaded before setting currently" "_active_filter!",
+        )
 
     try:
         efr = Extended_Filter_Rule(**payload)
         efr.are_leaf_filter_rules_unique()
+        efr.is_attribute_key_valid(globalstate.current_log)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=f"Wrong payload format: {ve}")
     except ValidationError as ve:
@@ -353,6 +361,12 @@ def add_user_filter_to_list(efr: Extended_Filter_Rule, request: Request):
             ]
         }
     """
+    # constraint: We only want to be able to post a user filter  when there is a log uploaded
+    if not (len(globalstate.current_log) > 0):
+        raise HTTPException(
+            status_code=400,
+            detail="Log must be uploaded before posting a new " "user filter to store!",
+        )
 
     index = _find_first_None(globalstate.list_of_user_filters)
     if index == -1:
@@ -363,6 +377,7 @@ def add_user_filter_to_list(efr: Extended_Filter_Rule, request: Request):
     else:
         try:
             efr.are_leaf_filter_rules_unique()
+            efr.is_attribute_key_valid(globalstate.current_log)
         except ValueError as ve:
             raise HTTPException(status_code=400, detail=f"Filter rule is not well-formed: {ve}")
         globalstate.list_of_user_filters[index] = efr

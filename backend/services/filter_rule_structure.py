@@ -5,9 +5,11 @@ We use Pydantic for validation.
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime
 from typing import List
 
+import pandas as pd
 from pydantic import BaseModel, field_validator, model_validator
 
 import backend.services.pm4py_lookup as pm4py_lookup
@@ -98,6 +100,16 @@ class Filter_Rule(BaseModel):
         else:  # all is good
             return
 
+    # also not a validator since this specific check is log-dependent and we want to call it when-
+    # ever the frontend wants to put/post a new filter
+    def is_attribute_key_valid(self, log: pd.DataFrame):
+        if "attribute_key" in self.required_params.keys():
+            if not (self.required_params["attribute_key"] in log.columns):
+                raise ValueError(
+                    f"{self.required_params["attribute_key"]} is not a valid "
+                    "attribute_key! Must be a column name of the currently uploaded log!"
+                )
+
 
 def _check_list(ls: list):
     # this helper function simply returns if ls is a valid list, but raises a ValueError if not
@@ -113,6 +125,25 @@ def _check_str(s: str):
         raise ValueError(f"{s} is not a string, but needs to be a string!")
     # at this point it's gotta be a valid string
     return
+
+
+def _without_tuples(dict_of_efr):
+    """
+    takes an EFR dict and mutates it. Recursively turns all of its tuple parameters to list
+    so it can be JSON returned
+    """
+    # we have maximum nested collections of two
+    for param in dict_of_efr["required_params"]:
+        if isinstance(dict_of_efr["required_params"][param], (list, tuple)):
+            dict_of_efr["required_params"][param] = list(dict_of_efr["required_params"][param])
+            for i, entry in enumerate(dict_of_efr["required_params"][param]):
+                if isinstance(entry, tuple):
+                    dict_of_efr["required_params"][param][i] = list(
+                        dict_of_efr["required_params"][param][i]
+                    )
+
+    for child in dict_of_efr["children"]:
+        _without_tuples(child)
 
 
 class Extended_Filter_Rule(Filter_Rule):
@@ -289,3 +320,11 @@ class Extended_Filter_Rule(Filter_Rule):
         return_dict = {k: v for k, v in helper_dict.items() if k != "required_params"}
         del helper_dict
         return Filter_Rule(**return_dict)
+
+    def without_tuples(self):
+        """
+        returns a dict/model dump without tuples so it's JSON serializable
+        """
+        return_dict = copy.deepcopy(self.model_dump())
+        _without_tuples(return_dict)
+        return return_dict

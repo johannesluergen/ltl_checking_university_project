@@ -19,6 +19,17 @@
     :loading="loading"
     :currentFilter="currentFilter"
     @applyFilter="onApplyFilter"
+    @case_selected="handleCaseClick"
+  />
+
+  <VariantsComponent
+    v-if="isVariantsDialogOpen"
+    @close="isVariantsDialogOpen = false"
+    :case-entry="selectedCaseId"
+    :case-label="selectedCaseLabel"
+    :variants="selectedCaseVariants"
+    :loading="dialogLoading"
+    :error="dialogError"
   />
 </template>
 
@@ -26,7 +37,8 @@
 import AppSidebar from '@/components/AppSidebar.vue'
 import MapColumnsComponent from '@/components/MapColumns.vue'
 import VisualizeComponent from '@/components/AppVisualization.vue'
-import { ref, onMounted } from 'vue'
+import VariantsComponent from '@/components/AppVariants.vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
@@ -39,6 +51,11 @@ const error = ref('')
 const cases = ref([])
 const loading = ref(false)
 const currentFilter = ref(null)
+const selectedCaseId = ref(null)
+const isVariantsDialogOpen = ref(false)
+const selectedCaseVariants = ref([])
+const dialogLoading = ref(false)
+const dialogError = ref('')
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
@@ -188,12 +205,23 @@ async function onApplyFilter(payload) {
 
 // Helpers for the apply filter logic
 function buildLeaf(condition) {
-  return {
+  const leaf = {
     type_of_node: 'leaf',
     filter_rule_name: condition.ruleName,
     required_params: condition.params || {},
     children: [],
   }
+
+  if (condition.isNot) {
+    return {
+      type_of_node: 'not',
+      filter_rule_name: '',
+      required_params: {},
+      children: [leaf],
+    }
+  }
+
+  return leaf
 }
 
 function buildExtendedFilterRuleFromPayload(payload) {
@@ -212,22 +240,9 @@ function buildExtendedFilterRuleFromPayload(payload) {
 
   for (let i = 0; i < conditions.length - 1; i += 1) {
     const operator = (operators[i] || 'AND').toUpperCase()
-    let nodeType = 'and'
     let right = buildLeaf(conditions[i + 1])
 
-    if (operator === 'NOT') {
-      right = {
-        type_of_node: 'not',
-        filter_rule_name: '',
-        required_params: {},
-        children: [right],
-      }
-      nodeType = 'and'
-    } else if (operator === 'OR') {
-      nodeType = 'or'
-    } else {
-      nodeType = 'and'
-    }
+    const nodeType = operator === 'OR' ? 'or' : 'and'
 
     tree = {
       type_of_node: nodeType,
@@ -249,6 +264,52 @@ async function loadCurrentFilter() {
   } catch (e) {
     console.error('Failed to load current filter', e)
   }
+}
+
+// For AppVariants.vue
+
+async function loadCaseVariants(category, ref_case_id) {
+  dialogLoading.value = true
+  dialogError.value = ''
+  selectedCaseVariants.value = []
+
+  try {
+    const url = `${API_BASE}/evaluate/${category}-variants-of-case-${encodeURIComponent(ref_case_id)}`
+    const resp = await fetch(url)
+    const data = await resp.json().catch(() => null)
+
+    if (!resp.ok) {
+      dialogError.value = data?.detail || data?.message || 'Failed to load case variants.'
+      return
+    }
+
+    selectedCaseVariants.value = Array.isArray(data) ? data : []
+  } catch (e) {
+    console.error('Error while fetching case variants:', e)
+    dialogError.value = 'Network error while fetching case variants.'
+  } finally {
+    dialogLoading.value = false
+  }
+}
+
+const caseIdKey = computed(() => mapping.value?.caseId || 'case_id')
+
+const selectedCaseLabel = computed(() => {
+  const entry = selectedCaseId.value
+  if (!entry) return 'Unknown'
+
+  const key = caseIdKey.value
+  return entry.ref_case_id ?? entry[key] ?? 'Unknown'
+})
+
+async function handleCaseClick({ entry, category }) {
+  selectedCaseId.value = entry
+  isVariantsDialogOpen.value = true
+
+  const id = caseIdKey.value
+  const refId = entry.ref_case_id ?? entry[id]
+
+  await loadCaseVariants(category, refId)
 }
 </script>
 
