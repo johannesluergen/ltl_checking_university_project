@@ -133,6 +133,7 @@ async function processFile(file) {
   border: 2px solid white !important;
   border-radius: 12px !important;
   color: black !important;
+  overflow: hidden;
 }
 
 .p-dialog-content {
