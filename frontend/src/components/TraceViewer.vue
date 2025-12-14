@@ -32,6 +32,13 @@
         />
       </div>
     </header>
+    <div v-if="breakpointInfo" class="bp-banner">
+      Breaking point: {{ breakpointInfo.activity_name }} (step
+      {{ breakpointInfo.index_in_trace + 1 }})
+    </div>
+    <div v-else-if="breakpointError" class="bp-banner error">
+      {{ breakpointError }}
+    </div>
 
     <div v-if="breakpointLoading" class="bp-status">Locating breakpoint…</div>
     <div v-else-if="breakpointError" class="bp-error">{{ breakpointError }}</div>
@@ -51,6 +58,10 @@
     </div>
 
     <!-- Timeline -->
+    <div class="trace-header-row">
+      <span class="trace-header-left">Activity</span>
+      <span class="trace-header-right">Timestamp — Resource (SAT)</span>
+    </div>
     <ul>
       <li
         v-for="(event, index) in trace.events"
@@ -114,6 +125,9 @@ const props = defineProps({
 const trace = ref(null)
 const deviations = ref(null)
 const breakpointIndex = ref(null)
+const breakpointInfo = ref(null)
+const breakpointError = ref('')
+const breakpointLoading = ref(false)
 
 let controller = null
 
@@ -142,26 +156,34 @@ onUnmounted(() => {
 
 async function loadTrace(caseIdToLoad, signal) {
   try {
+    breakpointIndex.value = null
+    breakpointInfo.value = null
+    breakpointError.value = ''
+
     const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(caseIdToLoad)}`
     const resp = await fetch(url, { headers: { Accept: 'application/json' }, signal })
     if (!resp.ok) {
       const text = await resp.text().catch(() => '')
       throw new Error(`Request failed: ${resp.status} ${resp.statusText} - ${text}`)
     }
-    const data = await resp.json().catch(() => ({}))
+    const data = await resp.json().catch(() => null)
 
-    const normalized = { ...data }
-    normalized.case_id =
-      data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
-    normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+    // Backend returns a list of event rows (same format as /evaluate/expanded), not a wrapped object.
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
 
-    normalized.events = (data.events || []).map((ev) => {
-      const e = { ...ev }
-      e.activity =
-        e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
-      e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
-      e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
-      return e
+    const normalizedEvents = rows.map((row) => {
+      const activity =
+        row?.activity ??
+        row?.['concept:name'] ??
+        row?.['concept_name'] ??
+        row?.Activity ??
+        row?.name ??
+        ''
+      const timestamp =
+        row?.timestamp ?? row?.['time:timestamp'] ?? row?.time ?? row?.date ?? row?.ts ?? ''
+      const resource = row?.resource ?? row?.['org:resource'] ?? row?.res ?? ''
+      const satisfied = row?.['Satisfied?'] ?? row?.satisfied ?? row?.status ?? ''
+      return { activity, timestamp, resource, satisfied }
     })
 
     const trace = ref(null)
@@ -192,7 +214,12 @@ async function loadTrace(caseIdToLoad, signal) {
       }
     })
 
-    trace.value = normalized
+    deviations.value = null
+    trace.value = {
+      case_id: caseIdToLoad,
+      status,
+      events: normalizedEvents,
+    }
   } catch (err) {
     if (err.name === 'AbortError') return
     console.error('Failed to load trace', err)
@@ -467,16 +494,67 @@ flex: 0 0 auto;
   
 }
 
-.bp-inline >>> button,
-.bp-inline {
-  min-width: 36px;
-  padding: 0.25rem 0.6rem;
+.trace-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .trace-event-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
   align-items: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+
+.trace-col-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bp-active {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.bp-banner {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #1f2937;
+  border: 1px solid #c7d2fe;
+}
+
+.bp-banner.error {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.trace-header-row {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
+  color: #6b7280;
+  font-size: 12px;
+  margin: 10px 0 6px;
+  padding: 0 10px;
+}
+
+.trace-header-left,
+.trace-header-right {
+  font-weight: 600;
+}
+
+.trace-header-right {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .breakpoint-highlight {
