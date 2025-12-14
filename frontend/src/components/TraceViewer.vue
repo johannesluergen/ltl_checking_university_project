@@ -1,18 +1,4 @@
 <template>
-  <div v-if="!props.caseId && props.cases && props.cases.length && !trace">
-    <h3>All Cases</h3>
-    <ul>
-      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
-        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
-          View {{ resolveCaseIdFromEntry(c) }}
-        </button>
-        <span style="margin-left: 8px"
-          >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
-        >
-      </li>
-    </ul>
-  </div>
-
   <div v-if="trace">
     <!-- Header -->
     <header class="trace-top">
@@ -92,7 +78,7 @@
   </div>
 
   <div v-else>
-    <em>No Trace Loaded</em>
+    <em>Trace loading...</em>
   </div>
   <div v-if="deviations">
     <h3>Deviation View</h3>
@@ -239,17 +225,6 @@ function formatTimestamp(ts) {
   } catch {
     return ts
   }
-}
-
-function resolveCaseIdFromEntry(entry) {
-  return (
-    entry?.case_id ??
-    entry?.caseId ??
-    entry?.['case:concept:name'] ??
-    entry?.case ??
-    entry?.id ??
-    'Unknown'
-  )
 }
 
 // Breakpoint handling
