@@ -87,7 +87,7 @@
 
 <script setup>
 import Button from 'primevue/button'
-import { defineProps, ref, watch, onUnmounted } from 'vue'
+import { defineProps, defineEmits, ref, watch, onUnmounted } from 'vue'
 import { apiRequest, API_BASE } from '@/utils/api'
 
 const props = defineProps({
@@ -101,6 +101,8 @@ const props = defineProps({
     default: () => [],
   },
 })
+
+const emit = defineEmits(['traceLoaded'])
 
 const trace = ref(null)
 const deviations = ref(null)
@@ -184,6 +186,16 @@ async function loadTrace(caseIdToLoad, signal) {
       status,
       events: normalizedEvents,
     }
+
+    const allActivities = normalizedEvents.map((e) => e.activity).filter(Boolean)
+    const shownActivities = allActivities.slice(0, 10)
+    const remainingCount = Math.max(allActivities.length - shownActivities.length, 0)
+
+    emit('traceLoaded', {
+      caseId: caseIdToLoad,
+      activities: shownActivities,
+      remaining: remainingCount,
+    })
   } catch (err) {
     if (err.name === 'AbortError') return
     console.error('Failed to load trace', err)
@@ -323,5 +335,11 @@ async function pointOutBreakpoint() {
 .trace-header-right {
   text-align: right;
   white-space: nowrap;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 </style>

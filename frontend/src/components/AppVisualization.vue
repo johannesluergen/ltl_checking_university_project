@@ -220,7 +220,24 @@
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -252,7 +269,24 @@
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -271,7 +305,7 @@
     :style="{ width: '700px' }"
   >
     <div style="min-height: 300px">
-      <TraceViewer :caseId="selectedCase" :cases="props.cases" />
+      <TraceViewer :caseId="selectedCase" :cases="props.cases" @traceLoaded="onTraceLoaded" />
     </div>
   </Dialog>
 
@@ -356,6 +390,8 @@ const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200
 const isCategoryDialogOpen = ref(false)
 const dialogCaseEntry = ref(null)
 const selectedCategory = ref('all')
+
+const caseActivities = ref({})
 
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
@@ -453,30 +489,6 @@ function statusValue(entry) {
   return entry['Satisfied?'] || entry.satisfied || entry.status || ''
 }
 
-// Activity display
-function activityDisplay(entry) {
-  if (!entry) return 'No Activities'
-
-  // If the case preview provides an events array, extract activity names
-  if (entry.events && Array.isArray(entry.events) && entry.events.length) {
-    const activities = entry.events
-      .map(
-        (e) =>
-          e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
-      )
-      .filter((a) => !!a)
-    return activities.length ? activities.join(' → ') : 'No Activities'
-  }
-
-  // If activity is a list on the entry
-  if (Array.isArray(entry.activity)) {
-    return entry.activity.join(' → ')
-  }
-
-  // Fallback to common activity field names
-  return entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
-}
-
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
 const nsatCases = computed(() =>
@@ -499,6 +511,25 @@ function addFieldPair() {
 function openTrace(caseId) {
   selectedCase.value = caseId
   traceDialogVisible.value = true
+}
+
+function onTraceLoaded(payload) {
+  const caseId = payload?.caseId
+  const activities = payload?.activities
+  const remaining = payload?.remaining
+  if (!caseId || !Array.isArray(activities)) return
+  caseActivities.value = {
+    ...caseActivities.value,
+    [caseId]: { shown: activities, remaining: typeof remaining === 'number' ? remaining : 0 },
+  }
+}
+
+function activitiesPreviewForCase(caseId) {
+  const preview = caseActivities.value?.[caseId]
+  if (!preview || !Array.isArray(preview.shown) || preview.shown.length === 0) {
+    return { shown: [], remaining: 0 }
+  }
+  return { shown: preview.shown, remaining: preview.remaining || 0 }
 }
 
 onMounted(async () => {
@@ -1225,12 +1256,21 @@ h2 {
   gap: 6px;
 }
 
-.activity {
+.activity-chip {
   background: #eef2ff;
   color: #1f2937;
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
+}
+
+.activity-chip.more-chip {
+  background: #fef9c3;
+}
+
+.activity-chip.empty {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .error {
