@@ -271,7 +271,9 @@ async function pointOutBreakpoint() {
 }
 
 .bp-button {
-  font-size: 0.9rem;
+  font-size: 1rem;
+  padding: 6px 10px;
+  min-width: 140px;
 }
 
 .trace-top {

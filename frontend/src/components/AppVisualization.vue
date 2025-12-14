@@ -509,6 +509,8 @@ function addFieldPair() {
 }
 
 function openTrace(caseId) {
+  // Kick off a background fetch to populate a per-case cache for activities
+  fetchTraceForCase(caseId).catch(() => {})
   selectedCase.value = caseId
   traceDialogVisible.value = true
 }
