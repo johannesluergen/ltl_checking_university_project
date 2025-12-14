@@ -335,6 +335,10 @@ function cancelDialogCategory() {
   display: flex;
   gap: 10px;
   align-items: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
 }
 
 .trace-event-row {

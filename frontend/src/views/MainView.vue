@@ -287,8 +287,10 @@ const selectedCaseLabel = computed(() => {
   if (!entry) return 'Unknown'
 
   const key = caseIdKey.value
-  return entry.ref_case_id ?? entry[key] ?? 'Unknown'
-})
+  return entry.ref_case_id ?? entry[key] ?? entry.case_id ?? entry['case:concept:name'] ?? ''
+}
+
+const selectedCaseLabel = computed(() => selectedCaseRefId.value || 'Unknown')
 
 async function handleCaseClick({ entry }) {
   isViewerOpen.value = true
