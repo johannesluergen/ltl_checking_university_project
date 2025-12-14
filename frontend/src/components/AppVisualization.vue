@@ -1280,11 +1280,16 @@ h2 {
 }
 
 .FilterButton.selected,
-button.FilterButton.selected,
-.NotButton.selected {
+button.FilterButton.selected {
   background: rgba(0, 0, 0, 0.35) !important;
   border-color: black !important;
   color: black !important;
+}
+
+.NotButton.selected {
+  background: linear-gradient(135deg, #22d37a, #16b864) !important;
+  border-color: #0f172a !important;
+  color: #0f172a !important;
 }
 
 .FilterButton:hover,
