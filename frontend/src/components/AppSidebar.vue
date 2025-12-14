@@ -72,18 +72,9 @@ const uploadVisible = ref(false)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 const logStats = ref(null)
 
-// Show the stats in the sidebar when the window width is <= 2/3 of the physical screen width
+// Show the stats in the sidebar
 const showStatsInSidebar = computed(() => {
-  try {
-    const screenWidth =
-      typeof window !== 'undefined' && window.screen && window.screen.width
-        ? window.screen.width
-        : 1920
-    const threshold = Math.floor(screenWidth * (2 / 3))
-    return !!logStats.value && windowWidth.value <= threshold
-  } catch {
-    return !!logStats.value
-  }
+  return !!logStats.value
 })
 
 const emit = defineEmits(['uploadedEventLog'])
