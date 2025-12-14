@@ -10,7 +10,11 @@
         <button type="button" @click="exportResult('sat')">Export SAT</button>
         <button type="button" @click="exportResult('nsat')">Export NSAT</button>
       </div>
-      <div class="stats-panel" v-if="logStats && showStatsInVisualization" @mouseenter.stop.prevent="showExportMenu = false">
+      <div
+        class="stats-panel"
+        v-if="logStats && showStatsInVisualization"
+        @mouseenter.stop.prevent="showExportMenu = false"
+      >
         <div class="stats-title">Global Log Statistics</div>
         <div class="stat-row">
           <span>Avg. trace length</span>
@@ -30,7 +34,7 @@
         </div>
       </div>
     </div>
-  </div> 
+  </div>
 
   <!-- Filter Box -->
   <div class="evaluation_Window">
@@ -208,16 +212,13 @@
             class="case-card"
             role="button"
             tabindex="0"
-            @click="openTrace(resolveCaseId(entry))"
-            @keydown.enter="openTrace(resolveCaseId(entry))"
+            @click="clickOnCase(entry)"
           >
-          <!-- @click="clickOnCase(entry)"   -->
-            <div class="case-header">
-                Case ID: {{ resolveCaseId(entry) }}
-              </div>
-            <div style="margin-top:6px">
+            <!-- @click="clickOnCase(entry)"   -->
+            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <div style="margin-top: 6px">
               <strong>Activities:</strong>
-              <div class="activities" style="margin-top:6px">
+              <div class="activities" style="margin-top: 6px">
                 <span class="activity">{{ activityDisplay(entry) }}</span>
               </div>
             </div>
@@ -242,16 +243,13 @@
             class="case-card"
             role="button"
             tabindex="0"
-            @click="openTrace(resolveCaseId(entry))"
-            @keydown.enter="openTrace(resolveCaseId(entry))"
+            @click="clickOnCase(entry)"
           >
-          <!-- @click="clickOnCase(entry)" -->
-            <div class="case-header">
-                Case ID: {{ resolveCaseId(entry) }}
-              </div>
-            <div style="margin-top:6px">
+            <!-- @click="clickOnCase(entry)" -->
+            <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
+            <div style="margin-top: 6px">
               <strong>Activities:</strong>
-              <div class="activities" style="margin-top:6px">
+              <div class="activities" style="margin-top: 6px">
                 <span class="activity">{{ activityDisplay(entry) }}</span>
               </div>
             </div>
@@ -263,18 +261,6 @@
   <!-- /evaluation_Window -->
 
   <!-- Saved Filters Dialog -->
-  <Dialog
-    v-model:visible="traceDialogVisible"
-    header="Trace Viewer"
-    :modal="true"
-    :closable="true"
-    :style="{ width: '700px' }"
-  >
-    <div style="min-height:300px">
-      <TraceViewer :caseId="selectedCase" :cases="props.cases" />
-    </div>
-  </Dialog>
-
   <Dialog
     v-model:visible="savedFilterDialogVisible"
     header="Choose saved filter"
@@ -306,37 +292,12 @@
       </div>
     </div>
   </Dialog>
-
-  <!-- Category-Selection -->
-  <div
-    v-if="isCategoryDialogOpen"
-    class="category-dialog-backdrop"
-    @click.self="cancelDialogCategory"
-  >
-    <div class="category-dialog">
-      <h3>Select category</h3>
-      <label class="category-dialog-label">
-        Category:
-        <select v-model="selectedCategory">
-          <option value="all">all</option>
-          <option value="mixed">mixed</option>
-          <option value="pure_SAT">pure_SAT</option>
-          <option value="pure_NSAT">pure_NSAT</option>
-        </select>
-      </label>
-
-      <div class="category-dialog-actions">
-        <button type="button" @click="cancelDialogCategory">Cancel</button>
-        <button type="button" @click="confirmCategory">Show variants</button>
-      </div>
-    </div>
-  </div>
 </template>
 
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import TraceViewer from './TraceViewer.vue'
+
 import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
@@ -351,22 +312,20 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
-const traceDialogVisible = ref(false)
-const selectedCase = ref(null)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
-const isCategoryDialogOpen = ref(false)
 const dialogCaseEntry = ref(null)
-const selectedCategory = ref('all')
-
 
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
 const showStatsInVisualization = computed(() => {
   try {
-    const screenWidth = typeof window !== 'undefined' && window.screen && window.screen.width ? window.screen.width : 1920
+    const screenWidth =
+      typeof window !== 'undefined' && window.screen && window.screen.width
+        ? window.screen.width
+        : 1920
     const threshold = Math.floor(screenWidth * (2 / 3))
     return windowWidth.value > threshold
-  } catch (e) {
+  } catch {
     return true
   }
 })
@@ -386,7 +345,6 @@ const props = defineProps({
 const caseKey = computed(() => {
   return props.mapping?.caseId || 'case_id'
 })
-
 
 function setOperator(index, op) {
   const current = operators.value[index]
@@ -460,8 +418,9 @@ function activityDisplay(entry) {
   // If the case preview provides an events array, extract activity names
   if (entry.events && Array.isArray(entry.events) && entry.events.length) {
     const activities = entry.events
-      .map((e) =>
-        e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
+      .map(
+        (e) =>
+          e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
       )
       .filter((a) => !!a)
     return activities.length ? activities.join(' → ') : 'No Activities'
@@ -473,9 +432,7 @@ function activityDisplay(entry) {
   }
 
   // Fallback to common activity field names
-  return (
-    entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
-  )
+  return entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
 }
 
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
@@ -497,14 +454,8 @@ function addFieldPair() {
   }
 }
 
-function openTrace(caseId) {
-  selectedCase.value = caseId
-  traceDialogVisible.value = true
-}
-
-function openAllTraces() {
-  selectedCase.value = null
-  traceDialogVisible.value = true
+function toggleNot(index) {
+  fields.value[index].isNot = !fields.value[index].isNot
 }
 
 onMounted(async () => {
@@ -555,7 +506,6 @@ function apply() {
 
   emit('applyFilter', payload)
 }
-
 
 async function exportResult(kind) {
   showExportMenu.value = false
@@ -658,7 +608,7 @@ function describeFilterNode(node) {
   if (!node || typeof node !== 'object') return ''
 
   const type = String(node.type_of_node || '').toLowerCase()
-  
+
   if (type === 'leaf') {
     if (!node.filter_rule_name) return 'Leaf'
     return `${node.filter_rule_name}${describeParams(node.required_params)}`
@@ -675,7 +625,7 @@ function describeFilterNode(node) {
     const op = type.toUpperCase()
     return `(${describeFilterNode(left)} ${op} ${describeFilterNode(right)})`
   }
-  
+
   return ''
 }
 
@@ -813,7 +763,7 @@ async function saveFilter() {
   try {
     const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
     const activeFilter = await activeResp.json()
-    
+
     const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -874,7 +824,7 @@ async function deleteSavedFilter(index) {
     const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
       method: 'DELETE',
     })
-    
+
     if (!resp.ok) {
       const e = await resp.json()
       console.error('Failed to delete filter:', e)
@@ -889,21 +839,7 @@ async function deleteSavedFilter(index) {
 
 function clickOnCase(entry) {
   dialogCaseEntry.value = entry
-  isCategoryDialogOpen.value = true
-  selectedCategory.value = 'all'
-}
-
-// Function to emit caseId for showing variants when clicking on a case
-function confirmCategory() {
-  if (!dialogCaseEntry.value) return
-  emit('case_selected', { entry: dialogCaseEntry.value, category: selectedCategory.value })
-  isCategoryDialogOpen.value = false
-  dialogCaseEntry.value = null
-}
-
-function cancelDialogCategory() {
-  isCategoryDialogOpen.value = false
-  dialogCaseEntry.value = null
+  emit('case_selected', { entry: dialogCaseEntry.value })
 }
 </script>
 
@@ -1222,7 +1158,9 @@ h2 {
   padding: 12px;
   background: #fff;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.12s ease;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.12s ease;
 }
 
 .case-card:focus {
@@ -1231,7 +1169,7 @@ h2 {
 
 .case-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
 }
 
 .case-header {
@@ -1376,57 +1314,5 @@ button.FilterButton.selected,
 .scrollcontainer::-webkit-scrollbar-thumb:hover,
 .scrollcontent::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
-}
-
-.category-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1500;
-}
-
-.category-dialog {
-  background: #ffffff;
-  padding: 16px 20px;
-  border-radius: 12px;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.4);
-  min-width: 320px;
-  max-width: 400px;
-}
-
-.category-dialog h3 {
-  margin: 0 0 12px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: black;
-}
-
-.category-dialog-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-  color: black;
-}
-
-.category-dialog-label select {
-  flex: 1;
-}
-
-.category-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.category-dialog-actions button {
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid #e5e7eb;
-  cursor: pointer;
 }
 </style>
