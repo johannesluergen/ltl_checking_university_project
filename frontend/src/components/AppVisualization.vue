@@ -509,10 +509,56 @@ function addFieldPair() {
 }
 
 function openTrace(caseId) {
-  // Kick off a background fetch to populate a per-case cache for activities
-  fetchTraceForCase(caseId).catch(() => {})
-  selectedCase.value = caseId
+  const cid = caseId != null ? String(caseId) : ''
+  if (!cid) return
+
+  // Kick off a background fetch to populate a per-case cache for activities (never block opening)
+  try {
+    fetchTraceForCase(cid).catch(() => {})
+  } catch {
+    // ignore
+  }
+
+  selectedCase.value = cid
   traceDialogVisible.value = true
+}
+
+async function fetchTraceForCase(caseIdToLoad) {
+  const cid = caseIdToLoad != null ? String(caseIdToLoad) : ''
+  if (!cid) return
+  if (caseActivities.value?.[cid]?.shown?.length) return
+
+  try {
+    const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(cid)}`
+    const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!resp.ok) return
+
+    const data = await resp.json().catch(() => null)
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
+
+    const allActivities = rows
+      .map((row) => {
+        return (
+          row?.activity ??
+          row?.['concept:name'] ??
+          row?.['concept_name'] ??
+          row?.Activity ??
+          row?.name ??
+          ''
+        )
+      })
+      .filter(Boolean)
+
+    const shown = allActivities.slice(0, 10)
+    const remaining = Math.max(allActivities.length - shown.length, 0)
+
+    caseActivities.value = {
+      ...caseActivities.value,
+      [cid]: { shown, remaining },
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function onTraceLoaded(payload) {
