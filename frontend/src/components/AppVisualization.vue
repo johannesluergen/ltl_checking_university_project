@@ -5,32 +5,34 @@
     <!-- Per-case Trace buttons are shown on each case card; remove global Trace Viewer button -->
     <div class="export-wrapper" @mouseenter="openExportMenu" @mouseleave="scheduleExportHide">
       <div class="export-error" v-if="exportError">{{ exportError }}</div>
-      <Button label="Export" class="Export-Button" />
-      <div v-if="showExportMenu" class="export-menu">
-        <button type="button" @click="exportResult('sat')">Export SAT</button>
-        <button type="button" @click="exportResult('nsat')">Export NSAT</button>
-      </div>
-      <div
-        class="stats-panel"
-        v-if="logStats && showStatsInVisualization"
-        @mouseenter.stop.prevent="showExportMenu = false"
-      >
-        <div class="stats-title">Global Log Statistics</div>
-        <div class="stat-row">
-          <span>Avg. trace length</span>
-          <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
+      <div class="export-button-wrap">
+        <Button label="Export" class="Export-Button" />
+        <div v-if="showExportMenu" class="export-menu">
+          <button type="button" @click="exportResult('sat')">Export SAT</button>
+          <button type="button" @click="exportResult('nsat')">Export NSAT</button>
         </div>
-        <div class="stat-row">
-          <span>Med. trace length</span>
-          <span class="stat-value">{{ logStats.median_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Min. trace length</span>
-          <span class="stat-value">{{ logStats.min_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Max. trace length</span>
-          <span class="stat-value">{{ logStats.max_trace_length }}</span>
+        <div
+          class="stats-panel"
+          v-if="logStats && showStatsInVisualization"
+          @mouseenter.stop.prevent="showExportMenu = false"
+        >
+          <div class="stats-title">Global Log Statistics</div>
+          <div class="stat-row">
+            <span>Avg. trace length</span>
+            <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
+          </div>
+          <div class="stat-row">
+            <span>Med. trace length</span>
+            <span class="stat-value">{{ logStats.median_trace_length }}</span>
+          </div>
+          <div class="stat-row">
+            <span>Min. trace length</span>
+            <span class="stat-value">{{ logStats.min_trace_length }}</span>
+          </div>
+          <div class="stat-row">
+            <span>Max. trace length</span>
+            <span class="stat-value">{{ logStats.max_trace_length }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -1006,8 +1008,8 @@ input {
 
 .Export-Button {
   text-align: center;
-  width: 100%;
   min-width: 140px;
+  width: 140px;
   height: 50px;
   margin: 0;
   margin-top: 3%;
@@ -1021,11 +1023,18 @@ input {
   letter-spacing: 0.4px;
 }
 .export-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 3%;
+}
+
+.export-button-wrap {
   position: relative;
   display: inline-block;
   width: 10%;
   min-width: 140px;
-  margin-top: 3%;
 }
 .export-menu {
   position: absolute;
@@ -1092,12 +1101,10 @@ input {
 .export-error {
   color: #b91c1c;
   font-weight: 600;
-  position: absolute;
-  top: -24px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  margin: 0;
+  max-width: 360px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 
