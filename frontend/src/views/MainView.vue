@@ -63,6 +63,7 @@ import VariantsComponent from '@/components/AppVariants.vue'
 import TraceComponent from '@/components/TraceViewer.vue'
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { apiRequest, API_BASE } from '@/utils/api'
 import Dialog from 'primevue/dialog'
 
 const route = useRoute()
@@ -83,8 +84,6 @@ const isViewerOpen = ref(false)
 const traceCaseId = ref(null)
 const selectedCaseEntry = ref(null)
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
-
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function loadEvaluation() {
@@ -95,13 +94,7 @@ async function loadEvaluation() {
   const maxAttempts = 3
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const resp = await fetch(`${API_BASE}/evaluate/`)
-      const data = await resp.json().catch(() => null)
-      if (!resp.ok) {
-        error.value = data?.detail || data?.message || 'Failed to load evaluation results.'
-        loading.value = false
-        return
-      }
+      const data = await apiRequest(`${API_BASE}/evaluate/`)
       let payload = data
       if (typeof payload === 'string') {
         try {
@@ -121,7 +114,7 @@ async function loadEvaluation() {
       }
     }
   }
-  error.value = 'Network error while fetching evaluation.'
+  error.value = lastError?.message || 'Network error while fetching evaluation.'
   loading.value = false
   if (lastError) {
     console.error('Evaluate fetch failed:', lastError)
@@ -166,6 +159,10 @@ function handleUploaded(payload) {
   columns.value = payload.columns || []
   step.value = 'map'
   currentFilter.value = null
+  viewerStep.value = 'trace'
+  isViewerOpen.value = false
+  traceCaseId.value = null
+  selectedCaseEntry.value = null
 }
 
 async function onApplyFilter(payload) {
@@ -187,43 +184,17 @@ async function onApplyFilter(payload) {
       return
     }
 
-    const resp = await fetch(`${API_BASE}/filter-rule/currently-active`, {
+    await apiRequest(`${API_BASE}/filter-rule/currently-active`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(extendedRule),
     })
 
-    if (!resp.ok) {
-      const data = await resp.json().catch(() => null)
-      const rawDetail = data?.detail
-
-      let msg = 'Failed to update currently active filter.'
-
-      if (typeof rawDetail === 'string') {
-        if (rawDetail.includes('Required parameters do not match')) {
-          msg =
-            'Some required parameters are missing or invalid. Please fill all parameter fields of the selected rules.'
-        } else if (rawDetail.includes('Wrong payload format')) {
-          msg = 'The current filter definition is invalid. Please check your rules and parameters.'
-        } else {
-          msg = rawDetail
-        }
-      }
-
-      if (Array.isArray(rawDetail)) {
-        msg = rawDetail.map((e) => e.msg).join('; ')
-      }
-
-      error.value = msg
-      console.error('Filter update failed:', rawDetail)
-      return
-    }
-
     await loadCurrentFilter()
     await loadEvaluation()
   } catch (e) {
-    console.error('Error while applying filter:', e)
-    error.value = 'Network error while applying filter.'
+    console.error('Error while applying filter:', e?.payload || e)
+    error.value = e?.message || 'Network error while applying filter.'
   } finally {
     loading.value = false
   }
@@ -283,9 +254,7 @@ function buildExtendedFilterRuleFromPayload(payload) {
 
 async function loadCurrentFilter() {
   try {
-    const resp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
-    if (!resp.ok) return
-    const data = await resp.json().catch(() => null)
+    const data = await apiRequest(`${API_BASE}/filter-rule/currently-active-with-parameters`)
     currentFilter.value = data
   } catch (e) {
     console.error('Failed to load current filter', e)
@@ -301,18 +270,11 @@ async function loadCaseVariants(category, ref_case_id) {
 
   try {
     const url = `${API_BASE}/evaluate/${category}-variants-of-case-${encodeURIComponent(ref_case_id)}`
-    const resp = await fetch(url)
-    const data = await resp.json().catch(() => null)
-
-    if (!resp.ok) {
-      dialogError.value = data?.detail || data?.message || 'Failed to load case variants.'
-      return
-    }
-
+    const data = await apiRequest(url)
     selectedCaseVariants.value = Array.isArray(data) ? data : []
   } catch (e) {
-    console.error('Error while fetching case variants:', e)
-    dialogError.value = 'Network error while fetching case variants.'
+    console.error('Error while fetching case variants:', e?.payload || e)
+    dialogError.value = e?.message || 'Network error while fetching case variants.'
   } finally {
     dialogLoading.value = false
   }
@@ -337,8 +299,6 @@ async function handleCaseClick({ entry }) {
 }
 
 async function openVariantsFromTraceViewer(payload) {
-  console.log('[Parent] open-variants received', payload)
-
   const { entry, category } = payload || {}
   if (!entry) return
 
@@ -400,68 +360,5 @@ async function openVariantsFromTraceViewer(payload) {
 .viewer-dialog :deep(.p-dialog-content) {
   padding: 0 !important;
   overflow: hidden;
-}
-
-.trace-body {
-  height: 75vh;
-  display: flex;
-  flex-direction: column;
-  background: white;
-}
-
-.trace-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-
-  padding: 12px 20px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.trace-meta {
-  display: flex;
-  gap: 18px;
-  font-weight: 600;
-  color: #111827;
-}
-
-.trace-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.trace-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px 20px;
-}
-
-.trace-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.trace-event-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-
-  padding: 10px 6px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.trace-event-row .right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #334155;
-}
-
-.empty {
-  padding: 16px;
-  font-style: italic;
-  color: #475569;
 }
 </style>

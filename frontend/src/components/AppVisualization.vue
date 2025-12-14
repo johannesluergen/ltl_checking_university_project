@@ -213,13 +213,31 @@
             role="button"
             tabindex="0"
             @click="clickOnCase(entry)"
+            @keydown.enter="clickOnCase(entry)"
           >
             <!-- @click="clickOnCase(entry)"   -->
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -244,13 +262,31 @@
             role="button"
             tabindex="0"
             @click="clickOnCase(entry)"
+            @keydown.enter="clickOnCase(entry)"
           >
             <!-- @click="clickOnCase(entry)" -->
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -260,7 +296,6 @@
   </div>
   <!-- /evaluation_Window -->
 
-  <!-- Saved Filters Dialog -->
   <Dialog
     v-model:visible="savedFilterDialogVisible"
     header="Choose saved filter"
@@ -297,10 +332,8 @@
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-
 import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+import { apiRequest, API_BASE } from '@/utils/api'
 
 const fields = ref([{ value: '', params: {}, isNot: false }])
 const operators = ref([])
@@ -314,6 +347,8 @@ const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 const dialogCaseEntry = ref(null)
+
+const caseActivities = ref({})
 
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
@@ -411,30 +446,6 @@ function statusValue(entry) {
   return entry['Satisfied?'] || entry.satisfied || entry.status || ''
 }
 
-// Activity display
-function activityDisplay(entry) {
-  if (!entry) return 'No Activities'
-
-  // If the case preview provides an events array, extract activity names
-  if (entry.events && Array.isArray(entry.events) && entry.events.length) {
-    const activities = entry.events
-      .map(
-        (e) =>
-          e?.activity ?? e?.['concept:name'] ?? e?.['concept_name'] ?? e?.Activity ?? e?.name ?? ''
-      )
-      .filter((a) => !!a)
-    return activities.length ? activities.join(' → ') : 'No Activities'
-  }
-
-  // If activity is a list on the entry
-  if (Array.isArray(entry.activity)) {
-    return entry.activity.join(' → ')
-  }
-
-  // Fallback to common activity field names
-  return entry['activity'] ?? entry['concept:name'] ?? entry['concept_name'] ?? 'No Activities'
-}
-
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
 const nsatCases = computed(() =>
@@ -454,16 +465,72 @@ function addFieldPair() {
   }
 }
 
-function toggleNot(index) {
-  fields.value[index].isNot = !fields.value[index].isNot
+function clickOnCase(entry) {
+  dialogCaseEntry.value = entry
+
+  const cid = resolveCaseId(entry)
+  if (cid) {
+    try {
+      fetchTraceForCase(String(cid)).catch(() => {})
+    } catch {
+      // ignore
+    }
+  }
+
+  emit('case_selected', { entry: dialogCaseEntry.value })
+}
+
+async function fetchTraceForCase(caseIdToLoad) {
+  const cid = caseIdToLoad != null ? String(caseIdToLoad) : ''
+  if (!cid) return
+  if (caseActivities.value?.[cid]?.shown?.length) return
+
+  try {
+    const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(cid)}`
+    const resp = await fetch(url, { headers: { Accept: 'application/json' } })
+    if (!resp.ok) return
+
+    const data = await resp.json().catch(() => null)
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
+
+    const allActivities = rows
+      .map((row) => {
+        return (
+          row?.activity ??
+          row?.['concept:name'] ??
+          row?.['concept_name'] ??
+          row?.Activity ??
+          row?.name ??
+          ''
+        )
+      })
+      .filter(Boolean)
+
+    const shown = allActivities.slice(0, 10)
+    const remaining = Math.max(allActivities.length - shown.length, 0)
+
+    caseActivities.value = {
+      ...caseActivities.value,
+      [cid]: { shown, remaining },
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Variants are opened from TraceViewer (MainView Dialog).
+
+function activitiesPreviewForCase(caseId) {
+  const preview = caseActivities.value?.[caseId]
+  if (!preview || !Array.isArray(preview.shown) || preview.shown.length === 0) {
+    return { shown: [], remaining: 0 }
+  }
+  return { shown: preview.shown, remaining: preview.remaining || 0 }
 }
 
 onMounted(async () => {
   try {
-    const resp = await fetch(`${API_BASE}/filter-rule/overview-of-all-rules`)
-    rules.value = await resp.json()
-
-    console.log('RuleDef:', rules.value['filter_directly_follows_relation'])
+    rules.value = await apiRequest(`${API_BASE}/filter-rule/overview-of-all-rules`)
   } catch (err) {
     console.error('Failed to load filter rules.', err)
   }
@@ -550,9 +617,7 @@ async function exportResult(kind) {
 
 async function fetchLogStats() {
   try {
-    const resp = await fetch(`${API_BASE}/eventlog/stats`)
-    if (!resp.ok) return
-    logStats.value = await resp.json()
+    logStats.value = await apiRequest(`${API_BASE}/eventlog/stats`)
   } catch (err) {
     console.error('Failed to load log stats', err)
   }
@@ -728,6 +793,19 @@ function normalizeParamsForRule(ruleName, params) {
           )
           .filter((arr) => arr.length > 0)
 
+        if (!tuples.length) {
+          const parts = value
+            .split(/[,;\n]/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+
+          for (let i = 0; i < parts.length; i += 2) {
+            if (parts[i + 1]) {
+              tuples.push([parts[i], parts[i + 1]])
+            }
+          }
+        }
+
         normalized[paramName] = tuples
       }
 
@@ -761,25 +839,19 @@ function removeField(index) {
 // Function to save the current filter
 async function saveFilter() {
   try {
-    const activeResp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
-    const activeFilter = await activeResp.json()
+    const activeFilter = await apiRequest(
+      `${API_BASE}/filter-rule/currently-active-with-parameters`
+    )
 
-    const saveResp = await fetch(`${API_BASE}/filter-rule/store-new-user-filter`, {
+    const data = await apiRequest(`${API_BASE}/filter-rule/store-new-user-filter`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(activeFilter),
     })
 
-    if (!saveResp.ok) {
-      const err = await saveResp.json()
-      console.error('Failed to save filter:', err)
-      return
-    }
-
-    const data = await saveResp.json()
     console.log('Filter saved with id', data.id)
   } catch (e) {
-    console.error('Error saving filter', e)
+    console.error('Error saving filter', e?.payload || e)
   }
 }
 
@@ -791,8 +863,7 @@ async function openSavedFiltersDialog() {
 
 async function loadSavedFilters() {
   try {
-    const resp = await fetch(`${API_BASE}/filter-rule/list-of-user-filters`)
-    const data = await resp.json()
+    const data = await apiRequest(`${API_BASE}/filter-rule/list-of-user-filters`)
     savedFilters.value = data
   } catch (e) {
     console.error('Failed to load saved filters', e)
@@ -801,46 +872,33 @@ async function loadSavedFilters() {
 
 async function useSavedFilter(index) {
   try {
-    const resp = await fetch(
+    await apiRequest(
       `${API_BASE}/filter-rule/replace-currently-active-with-stored-filter/${index}`,
-      { method: 'PUT' }
+      {
+        method: 'PUT',
+      }
     )
-
-    if (!resp.ok) {
-      const e = await resp.json()
-      console.error('Failed to replace active filter:', e)
-      return
-    }
 
     emit('applyFilter', null)
     savedFilterDialogVisible.value = false
   } catch (e) {
-    console.error('Error using saved filter', e)
+    console.error('Error using saved filter', e?.payload || e)
   }
 }
 
 async function deleteSavedFilter(index) {
   try {
-    const resp = await fetch(`${API_BASE}/filter-rule/user-filter/${index}`, {
+    await apiRequest(`${API_BASE}/filter-rule/user-filter/${index}`, {
       method: 'DELETE',
     })
 
-    if (!resp.ok) {
-      const e = await resp.json()
-      console.error('Failed to delete filter:', e)
-      return
-    }
-
     savedFilters.value[index] = null
   } catch (e) {
-    console.error('Error deleting saved filter', e)
+    console.error('Error deleting saved filter', e?.payload || e)
   }
 }
 
-function clickOnCase(entry) {
-  dialogCaseEntry.value = entry
-  emit('case_selected', { entry: dialogCaseEntry.value })
-}
+// Variants are opened from TraceViewer (MainView Dialog).
 </script>
 
 <style scoped>
@@ -1183,12 +1241,21 @@ h2 {
   gap: 6px;
 }
 
-.activity {
+.activity-chip {
   background: #eef2ff;
   color: #1f2937;
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
+}
+
+.activity-chip.more-chip {
+  background: #fef9c3;
+}
+
+.activity-chip.empty {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .error {

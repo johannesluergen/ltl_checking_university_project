@@ -1,72 +1,46 @@
 <template>
-  <div class="trace-root">
-    <div class="trace-toolbar" v-if="trace || props.caseId">
-      <div class="trace-meta">
-        <strong>Case:</strong> {{ trace?.case_id ?? props.caseId }}
-        <span class="sep">|</span>
-        <strong>Status:</strong> {{ trace?.status ?? '-' }}
-      </div>
+  <div v-if="!props.caseId && props.cases && props.cases.length && !trace">
+    <h3>All Cases</h3>
+    <ul>
+      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
+        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
+          View {{ resolveCaseIdFromEntry(c) }}
+        </button>
+        <span style="margin-left: 8px"
+          >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
+        >
+      </li>
+    </ul>
+  </div>
 
+  <div v-if="trace">
+    <!-- Header -->
+    <header class="trace-top">
+      <div>
+        <strong>Case:</strong> {{ trace.case_id }}
+        |
+        <strong>Status:</strong>
+        <span>{{ trace.status }}</span>
+      </div>
       <div class="trace-actions">
-        <Button class="bp-button" label="View Variants" @click="clickOnCase" />
-        <Button class="bp-button" label="Point out breakpoint" @click="pointOutBreakpoint" />
+        <Button class="bp-button" label="View variants" @click="openVariantsDialog" />
+        <Button
+          class="bp-button"
+          label="Point out breakpoint"
+          @click="pointOutBreakpoint"
+          :loading="breakpointLoading"
+        />
       </div>
+    </header>
+    <div v-if="breakpointInfo" class="bp-banner">
+      Breaking point: {{ breakpointInfo.activity_name }} (step
+      {{ breakpointInfo.index_in_trace + 1 }})
+    </div>
+    <div v-else-if="breakpointError" class="bp-banner error">
+      {{ breakpointError }}
     </div>
 
-    <div class="scrollcontent">
-      <div v-if="!props.caseId && props.cases?.length && !trace">
-        <h3>All Cases</h3>
-        <ul>
-          <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
-            <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
-              View {{ resolveCaseIdFromEntry(c) }}
-            </button>
-            <span style="margin-left: 8px"
-              >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
-            >
-          </li>
-        </ul>
-      </div>
-
-      <div v-else-if="trace">
-        <ul class="trace-list">
-          <li v-for="(event, index) in trace.events" :key="index" class="trace-event-row">
-            <div>
-              <strong>{{ index + 1 }}.</strong> {{ event.activity }}
-            </div>
-
-            <div class="trace-right">
-              <small>{{ formatTimestamp(event.timestamp) }}</small>
-              <span v-if="event.resource"> — {{ event.resource }}</span>
-              <Button
-                class="bp-inline"
-                label="BP"
-                severity="info"
-                @click.stop="setBreakpoint(index)"
-              />
-            </div>
-          </li>
-        </ul>
-
-        <div v-if="deviations" class="deviation">
-          <h3>Deviation View</h3>
-          <ul>
-            <li v-for="(d, i) in deviations" :key="i">
-              <span v-if="d.type === 'normal'">{{ d.activity }}</span>
-              <span v-else-if="d.type === 'missing'">Missing: {{ d.activity }}</span>
-              <span v-else-if="d.type === 'extra'">Extra: {{ d.activity }}</span>
-              <span v-else>Expected: {{ d.expected }} → Found: {{ d.actual }}</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <div v-else class="empty">
-        <em>Loading trace…</em>
-      </div>
-    </div>
-
-    <!-- Category Selection bleibt als overlay -->
+    <!-- Category-Selection -->
     <div
       v-if="isCategoryDialogOpen"
       class="category-dialog-backdrop"
@@ -90,14 +64,59 @@
         </div>
       </div>
     </div>
+
+    <!-- Timeline -->
+    <div class="trace-header-row">
+      <span class="trace-header-left">Activity</span>
+      <span class="trace-header-right">Timestamp — Resource (SAT)</span>
+    </div>
+    <ul>
+      <li
+        v-for="(event, index) in trace.events"
+        :key="index"
+        class="trace-event-row"
+        :class="{ 'bp-active': breakpointIndex === index }"
+      >
+        <div class="trace-col-left">
+          <strong>{{ index + 1 }}.</strong>
+          {{ event.activity }}
+        </div>
+
+        <div class="trace-col-right">
+          <small>{{ formatTimestamp(event.timestamp) }}</small>
+          <span v-if="event.resource"> — {{ event.resource }}</span>
+          <small v-if="event.satisfied" style="margin-left: 8px">({{ event.satisfied }})</small>
+        </div>
+      </li>
+    </ul>
+  </div>
+
+  <div v-else>
+    <em>No Trace Loaded</em>
+  </div>
+  <div v-if="deviations">
+    <h3>Deviation View</h3>
+
+    <ul>
+      <li v-for="(d, i) in deviations" :key="i">
+        <span v-if="d.type === 'normal'">
+          {{ d.activity }}
+        </span>
+
+        <span v-else-if="d.type === 'missing'"> Missing: {{ d.activity }} </span>
+
+        <span v-else-if="d.type === 'extra'"> Extra: {{ d.activity }} </span>
+
+        <span v-else> Expected: {{ d.expected }} → Found: {{ d.actual }} </span>
+      </li>
+    </ul>
   </div>
 </template>
 
 <script setup>
 import Button from 'primevue/button'
-import { defineProps, ref, watch, onUnmounted } from 'vue'
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+import { defineProps, defineEmits, ref, watch, onUnmounted } from 'vue'
+import { apiRequest, API_BASE } from '@/utils/api'
 
 const props = defineProps({
   caseId: {
@@ -111,15 +130,19 @@ const props = defineProps({
   },
 })
 
+const emit = defineEmits(['traceLoaded', 'open-variants'])
+
 const trace = ref(null)
 const deviations = ref(null)
 const breakpointIndex = ref(null)
+const breakpointInfo = ref(null)
+const breakpointError = ref('')
+const breakpointLoading = ref(false)
 const isCategoryDialogOpen = ref(false)
 const selectedCategory = ref('all')
 
 let controller = null
 
-const emit = defineEmits(['open-variants', 'close'])
 watch(
   () => props.caseId,
   async (newCaseId) => {
@@ -145,32 +168,64 @@ onUnmounted(() => {
 
 async function loadTrace(caseIdToLoad, signal) {
   try {
+    breakpointIndex.value = null
+    breakpointInfo.value = null
+    breakpointError.value = ''
+
     const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(caseIdToLoad)}`
     const resp = await fetch(url, { headers: { Accept: 'application/json' }, signal })
     if (!resp.ok) {
       const text = await resp.text().catch(() => '')
       throw new Error(`Request failed: ${resp.status} ${resp.statusText} - ${text}`)
     }
-    const data = await resp.json().catch(() => ({}))
+    const data = await resp.json().catch(() => null)
 
-    const normalized = { ...data }
-    normalized.case_id =
-      data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
-    normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+    // Backend returns a list of event rows (same format as /evaluate/expanded), not a wrapped object.
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
 
-    normalized.events = (data.events || []).map((ev) => {
-      const e = { ...ev }
-      e.activity =
-        e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
-      e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
-      e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
-      return e
+    const normalizedEvents = rows.map((row) => {
+      const activity =
+        row?.activity ??
+        row?.['concept:name'] ??
+        row?.['concept_name'] ??
+        row?.Activity ??
+        row?.name ??
+        ''
+      const timestamp =
+        row?.timestamp ?? row?.['time:timestamp'] ?? row?.time ?? row?.date ?? row?.ts ?? ''
+      const resource = row?.resource ?? row?.['org:resource'] ?? row?.res ?? ''
+      const satisfied = row?.['Satisfied?'] ?? row?.satisfied ?? row?.status ?? ''
+      return { activity, timestamp, resource, satisfied }
     })
 
-    // deviations may be provided by backend or absent
-    deviations.value = data.deviations ?? null
+    // Derive a simple status label: SAT if all SAT, NSAT if all NSAT, else mixed.
+    const satValues = normalizedEvents.map((e) => String(e.satisfied || '').toUpperCase())
+    const nonEmpty = satValues.filter(Boolean)
+    const status =
+      nonEmpty.length === 0
+        ? ''
+        : nonEmpty.every((v) => v === 'SAT')
+          ? 'SAT'
+          : nonEmpty.every((v) => v !== 'SAT')
+            ? 'NSAT'
+            : 'mixed'
 
-    trace.value = normalized
+    deviations.value = null
+    trace.value = {
+      case_id: caseIdToLoad,
+      status,
+      events: normalizedEvents,
+    }
+
+    const allActivities = normalizedEvents.map((e) => e.activity).filter(Boolean)
+    const shownActivities = allActivities.slice(0, 10)
+    const remainingCount = Math.max(allActivities.length - shownActivities.length, 0)
+
+    emit('traceLoaded', {
+      caseId: caseIdToLoad,
+      activities: shownActivities,
+      remaining: remainingCount,
+    })
   } catch (err) {
     if (err.name === 'AbortError') return
     console.error('Failed to load trace', err)
@@ -204,40 +259,42 @@ function setBreakpoint(idx) {
   breakpointIndex.value = idx
 }
 
-function pointOutBreakpoint() {
-  // Prefer a deviation-based breakpoint if available
-  if (deviations.value && Array.isArray(deviations.value) && deviations.value.length) {
-    // Try to find a deviation that maps to an event index
-    const dev = deviations.value[0]
-    if (dev && typeof dev.index === 'number') {
-      setBreakpoint(dev.index)
+async function pointOutBreakpoint() {
+  const caseId = trace.value?.case_id || props.caseId
+  if (!caseId) return
+
+  breakpointLoading.value = true
+  breakpointInfo.value = null
+  breakpointError.value = ''
+  breakpointIndex.value = null
+
+  try {
+    const data = await apiRequest(
+      `${API_BASE}/evaluate/find-breaking-point-for-case-${encodeURIComponent(caseId)}`
+    )
+    if (typeof data?.index_in_trace !== 'number' || !data?.activity_name) {
+      breakpointError.value = 'No breaking point returned.'
       return
     }
-    // fallback: if deviation lists activity names, try to match first
-    if (dev && dev.activity) {
-      const idx = trace.value.events.findIndex((e) => e.activity === dev.activity)
-      if (idx >= 0) {
-        setBreakpoint(idx)
-        return
-      }
-    }
-  }
-
-  // Fallback: choose the last event as the breakpoint
-  if (trace.value && trace.value.events && trace.value.events.length) {
-    setBreakpoint(trace.value.events.length - 1)
+    breakpointInfo.value = data
+    setBreakpoint(data.index_in_trace)
+  } catch (e) {
+    breakpointError.value = e?.message || 'Failed to retrieve breaking point.'
+  } finally {
+    breakpointLoading.value = false
   }
 }
 
-function clickOnCase() {
-  isCategoryDialogOpen.value = true
+function openVariantsDialog() {
+  const caseId = trace.value?.case_id || props.caseId
+  if (!caseId) return
   selectedCategory.value = 'all'
+  isCategoryDialogOpen.value = true
 }
 
 function confirmCategory() {
-  const caseId = trace.value?.case_id ?? props.caseId
+  const caseId = trace.value?.case_id || props.caseId
   if (!caseId) return
-
   emit('open-variants', { entry: caseId, category: selectedCategory.value })
   isCategoryDialogOpen.value = false
 }
@@ -248,12 +305,6 @@ function cancelDialogCategory() {
 </script>
 
 <style scoped>
-.scrollcontent {
-  flex: 1;
-  overflow-y: auto;
-  padding: 8px 10px 12px;
-}
-
 .breakpoint-panel {
   position: absolute;
   right: 12px;
@@ -266,27 +317,86 @@ function cancelDialogCategory() {
   width: 260px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
+
 .bp-button {
-  min-width: 10px;
-  height: 50px;
-
-  margin-top: 3%;
-
-  font-size: 120%;
-  font-weight: 600;
-
-  border: none;
-  border-radius: 18px;
-
-  color: #0f172a;
-  background: linear-gradient(135deg, #22d37a, #16b864);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  letter-spacing: 0.4px;
+  font-size: 1rem;
+  padding: 6px 10px;
+  min-width: 140px;
 }
-.trace-event-row {
+
+.trace-top {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trace-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.trace-event-row {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
+  align-items: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+
+.trace-col-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bp-active {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.bp-banner {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #1f2937;
+  border: 1px solid #c7d2fe;
+}
+
+.bp-banner.error {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.trace-header-row {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
+  color: #6b7280;
+  font-size: 12px;
+  margin: 10px 0 6px;
+  padding: 0 10px;
+}
+
+.trace-header-left,
+.trace-header-right {
+  font-weight: 600;
+}
+
+.trace-header-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
 .category-dialog-backdrop {

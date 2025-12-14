@@ -13,6 +13,7 @@
           role="button"
           tabindex="0"
           @click="clickOnCase(entry)"
+          @keydown.enter="clickOnCase(entry)"
         >
           <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
         </div>
@@ -22,11 +23,9 @@
 </template>
 
 <script setup>
+const emit = defineEmits(['select-case'])
+
 defineProps({
-  caseEntry: {
-    type: Object,
-    default: null,
-  },
   caseLabel: {
     type: String,
     default: 'Unknown',
@@ -39,12 +38,14 @@ defineProps({
   loading: Boolean,
 })
 
-const resolveCaseId = (entry) => entry
-
-const emit = defineEmits(['select-case'])
+const resolveCaseId = (entry) => {
+  if (!entry) return 'Unknown'
+  if (typeof entry === 'string') return entry
+  return entry.ref_case_id ?? entry.case_id ?? entry['case:concept:name'] ?? 'Unknown'
+}
 
 const clickOnCase = (entry) => {
-  emit('select-case', entry)
+  emit('select-case', { entry })
 }
 </script>
 
