@@ -1,19 +1,5 @@
 <template>
-  <div v-if="!props.caseId && props.cases && props.cases.length && !trace">
-    <h3>All Cases</h3>
-    <ul>
-      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
-        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
-          View {{ resolveCaseIdFromEntry(c) }}
-        </button>
-        <span style="margin-left: 8px"
-          >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
-        >
-      </li>
-    </ul>
-  </div>
-
-  <div v-if="trace" class="trace-container">
+  <div v-if="trace">
     <!-- Header -->
     <header class="trace-top">
       <div>
@@ -94,7 +80,7 @@
   </div>
 
   <div v-else>
-    <em>No Trace Loaded</em>
+    <em>Trace loading...</em>
   </div>
   <div v-if="deviations">
     <h3>Deviation View</h3>
@@ -129,6 +115,11 @@ const props = defineProps({
     type: Array,
     required: false,
     default: () => [],
+  },
+  mapping: {
+    type: Object,
+    required: false,
+    default: null,
   },
 })
 
@@ -185,17 +176,38 @@ async function loadTrace(caseIdToLoad, signal) {
     // Backend returns a list of event rows (same format as /evaluate/expanded), not a wrapped object.
     const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
 
+    const mappingActivityKey = props.mapping?.activity
+    const mappingTimestampKey = props.mapping?.timestamp
+    const mappingResourceKey = props.mapping?.resource
+
     const normalizedEvents = rows.map((row) => {
       const activity =
+        (mappingActivityKey ? row?.[mappingActivityKey] : undefined) ??
         row?.activity ??
+        row?.action ??
         row?.['concept:name'] ??
         row?.['concept_name'] ??
         row?.Activity ??
         row?.name ??
         ''
+
       const timestamp =
-        row?.timestamp ?? row?.['time:timestamp'] ?? row?.time ?? row?.date ?? row?.ts ?? ''
-      const resource = row?.resource ?? row?.['org:resource'] ?? row?.res ?? ''
+        (mappingTimestampKey ? row?.[mappingTimestampKey] : undefined) ??
+        row?.timestamp ??
+        row?.['time:timestamp'] ??
+        row?.time ??
+        row?.date ??
+        row?.ts ??
+        ''
+
+      const resource =
+        (mappingResourceKey ? row?.[mappingResourceKey] : undefined) ??
+        row?.resource ??
+        row?.actor ??
+        row?.['org:resource'] ??
+        row?.res ??
+        ''
+
       const satisfied = row?.['Satisfied?'] ?? row?.satisfied ?? row?.status ?? ''
       return { activity, timestamp, resource, satisfied }
     })
@@ -241,17 +253,6 @@ function formatTimestamp(ts) {
   } catch {
     return ts
   }
-}
-
-function resolveCaseIdFromEntry(entry) {
-  return (
-    entry?.case_id ??
-    entry?.caseId ??
-    entry?.['case:concept:name'] ??
-    entry?.case ??
-    entry?.id ??
-    'Unknown'
-  )
 }
 
 // Breakpoint handling

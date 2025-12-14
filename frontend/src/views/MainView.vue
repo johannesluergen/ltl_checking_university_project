@@ -43,6 +43,7 @@
       v-if="viewerStep === 'trace'"
       :caseId="traceCaseId"
       :cases="cases"
+      :mapping="mapping"
       @open-variants="openVariantsFromTraceViewer"
     />
 
@@ -288,16 +289,36 @@ const selectedCaseLabel = computed(() => {
   const entry = selectedCaseEntry.value
   if (!entry) return 'Unknown'
 
+  if (typeof entry === 'string') return entry
+
   const key = caseIdKey.value
   return entry.ref_case_id ?? entry[key] ?? entry.case_id ?? entry['case:concept:name'] ?? ''
 })
 
-async function handleCaseClick({ entry }) {
+function resolveEntryCaseId(entry) {
+  if (!entry) return null
+  if (typeof entry === 'string') return entry
+
+  const idKey = caseIdKey.value
+  return (
+    entry.ref_case_id ??
+    entry[idKey] ??
+    entry.case_id ??
+    entry.id ??
+    entry['case:concept:name'] ??
+    null
+  )
+}
+
+async function handleCaseClick(payload) {
+  const entry = payload?.entry ?? payload
+  const resolvedId = resolveEntryCaseId(entry)
+  if (!resolvedId) return
+
   isViewerOpen.value = true
   selectedCaseEntry.value = entry
   viewerStep.value = 'trace'
-  const idKey = caseIdKey.value
-  traceCaseId.value = entry.ref_case_id ?? entry[idKey] ?? entry.case_id ?? entry.id
+  traceCaseId.value = resolvedId
 }
 
 async function openVariantsFromTraceViewer(payload) {
