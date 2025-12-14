@@ -350,9 +350,9 @@ const dialogCaseEntry = ref(null)
 
 const caseActivities = ref({})
 
-/*
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
+/*
 const showStatsInVisualization = computed(() => {
   try {
     const screenWidth =

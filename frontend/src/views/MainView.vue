@@ -1,6 +1,6 @@
 <template>
   <div class="Sidebar">
-    <AppSidebar @uploadedEventLog="handleUploaded" />
+    <AppSidebar @uploadedEventLog="handleUploaded" :file="file" />
   </div>
 
   <MapColumnsComponent
