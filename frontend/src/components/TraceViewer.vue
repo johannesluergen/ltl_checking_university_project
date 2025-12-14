@@ -1,5 +1,5 @@
 <template>
-  <div v-if="trace">
+  <div v-if="trace" class="trace-container">
     <!-- Header -->
     <header class="trace-top">
       <div>
@@ -322,9 +322,21 @@ function cancelDialogCategory() {
 }
 
 .bp-button {
-  font-size: 1rem;
-  padding: 6px 10px;
-  min-width: 140px;
+  min-width: 10px;
+  height: 40px;
+
+  margin-top: 0%;
+
+  font-size: 120%;
+  font-weight: 600;
+
+  border: none;
+  border-radius: 12px;
+
+  color: #0f172a;
+  background: linear-gradient(135deg, #22d37a, #16b864);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  letter-spacing: 0.4px;
 }
 
 .trace-top {
@@ -398,7 +410,7 @@ function cancelDialogCategory() {
   color: #6b7280;
   font-size: 12px;
   margin: 10px 0 6px;
-  padding: 0 10px;
+  padding: 0;
 }
 
 .trace-header-left,
