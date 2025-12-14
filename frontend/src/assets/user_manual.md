@@ -52,9 +52,22 @@ The frontend immediately calls `GET /api/evaluate/` once mapping succeeds. The i
 
 ![Default Evaluation](images/evaluation-default.png)
 
-The UI renders a card per case with its SAT/NSAT badge. If no cases meet the rule, the list shows an empty state. You can open the sidebar at any time to access the User manual or change the log. Remember that after uploading a new log, your previous work will be lost.
+The UI renders a card per case in SAT/NSAT set.
+
+### Default evaluation (performance note)
+
+In the default evaluation view, activities are not shown for every case immediately due to performance. Activities are loaded when you open a case in the Trace Viewer.
+
+### Sidebar actions & global stats
+
+You can open the sidebar at any time to:
+
+- view the **Global Log Statistics** panel,
+- **Change Event-Log** (re-upload),
+- open the **User manual**.
 
 ![Sidebar](images/sidebar.png)
+![User Manual Dialog](images/manual.png)
 
 ## 5. Filtering
 
@@ -63,8 +76,8 @@ You can compose filters by selecting a rule, filling parameters, and choosing lo
 ![Filter Selection](images/filter-selection.png)
 
 1. Pick a rule and hover to see its parameter hints.
-2. Click **Apply** to see SAT/NSAT cases.
-3. Use the **+** button to add more rules and set AND/OR/NOT operators between them.
+2. Use the **+** button to add more rules and set AND/OR/NOT operators between them.
+3. Click **Apply** to see SAT/NSAT cases.
 
 ![Filter Apply](images/filter-apply.png)
 
@@ -74,16 +87,47 @@ After applying a filter you can click **Save filter** to store it. Open **Choose
 Hover over the **Export** button to choose SAT or NSAT export. You can re-upload exported files and continue filtering on them.
 ![Export](images/export.png)
 
-## 6. Troubleshooting
+## 6. Trace Viewer, Breakpoints, and Variants
 
-| Issue                                         | Cause                                           | Resolution                                                                   |
-| --------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Invalid file type`                           | Unsupported extension                           | Upload `.csv` or `.xes` only                                                 |
-| `Mapping missing required keys`               | One or more dropdowns unset                     | Select every logical field                                                   |
-| `Mapped columns not found`                    | Chosen column is absent in the stored DataFrame | Re-upload, double-check column names, or inspect `/eventlog/plain_event_log` |
-| `Network error while fetching evaluation`     | Backend still processing or unreachable         | Ensure the backend is running and retry                                      |
-| `There is no internal event log to filter on` | Server restarted after upload                   | Upload and map a log again                                                   |
+### Open a trace
+
+Click on a case card in the evaluation results to open the Trace Viewer for that case.
+
+### Point out breakpoint
+
+Click **Point out breakpoint** to retrieve and highlight the breaking point activity in the trace.
+
+- This feature expects the currently selected case to be **pure_NSAT** (otherwise the backend returns a controlled client error which is shown in the UI).
+- To test it reliably, filter and then open one of the **NSAT** cases.
+
+![Breakpoint (pure_NSAT)](images/breakpoint.png)
+![Breakpoint error (non pure_NSAT)](images/breakpoint-sat.png)
+
+### View variants
+
+Click **View variants**, then select a category:
+
+- `all`/`mixed`/`pure_SAT`/`pure_NSAT`.
+
+![Select variants category](images/view-variants.png)
+
+The dialog then shows the variants (case IDs) for the selected case.
+
+![Variants list](images/variants-case.png)
+
+Click a case in the variants list to open its Trace Viewer.
+
+## 7. Troubleshooting
+
+| Issue                                          | Cause                                           | Resolution                                                                   |
+| ---------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Invalid file type`                            | Unsupported extension                           | Upload `.csv` or `.xes` only                                                 |
+| `Mapping missing required keys`                | One or more dropdowns unset                     | Select every logical field                                                   |
+| `Mapped columns not found`                     | Chosen column is absent in the stored DataFrame | Re-upload, double-check column names, or inspect `/eventlog/plain_event_log` |
+| `Network error while fetching evaluation`      | Backend still processing or unreachable         | Ensure the backend is running and retry                                      |
+| `There is no internal event log to filter on`  | Server restarted after upload                   | Upload and map a log again                                                   |
+| `No breakpoint returned / wrong case category` | The case is not `pure_NSAT`                     | Filter for `pure_NSAT` first, then open a `pure_NSAT` case and try again     |
 
 ---
 
-Last updated: 2025-12-01
+Last updated: 2025-12-14
