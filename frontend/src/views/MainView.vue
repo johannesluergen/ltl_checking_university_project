@@ -19,7 +19,9 @@
     :loading="loading"
     :currentFilter="currentFilter"
     @applyFilter="onApplyFilter"
+    @apply-filter="onApplyFilter"
     @case_selected="handleCaseClick"
+    :prefetchCaseId="lastOpenedCaseId"
   />
 
   <Dialog
@@ -86,6 +88,7 @@ const dialogError = ref('')
 const isViewerOpen = ref(false)
 const traceCaseId = ref(null)
 const selectedCaseEntry = ref(null)
+const lastOpenedCaseId = ref('')
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -319,6 +322,7 @@ async function handleCaseClick(payload) {
   selectedCaseEntry.value = entry
   viewerStep.value = 'trace'
   traceCaseId.value = resolvedId
+  lastOpenedCaseId.value = resolvedId
 }
 
 async function openVariantsFromTraceViewer(payload) {

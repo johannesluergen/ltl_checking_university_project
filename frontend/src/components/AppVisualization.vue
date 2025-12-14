@@ -368,7 +368,7 @@ const showStatsInVisualization = computed(() => {
   }
 })
 */
-const emit = defineEmits(['applyFilter', 'case_selected'])
+const emit = defineEmits(['applyFilter', 'apply-filter', 'case_selected'])
 
 const props = defineProps({
   file: String,
@@ -378,6 +378,7 @@ const props = defineProps({
   loading: Boolean,
   currentFilter: Object,
   eventLog: Array,
+  prefetchCaseId: String,
 })
 
 const caseKey = computed(() => {
@@ -579,6 +580,7 @@ function apply() {
   }
 
   emit('applyFilter', payload)
+  emit('apply-filter', payload)
 }
 
 async function exportResult(kind) {
@@ -634,6 +636,17 @@ watch(
   () => props.file,
   async () => {
     await fetchLogStats()
+  },
+  { immediate: true }
+)
+
+watch(
+  () => props.prefetchCaseId,
+  async (caseId) => {
+    const cid = caseId != null ? String(caseId) : ''
+    if (!cid) return
+    if (caseActivities.value?.[cid]?.shown?.length) return
+    await fetchTraceForCase(cid)
   },
   { immediate: true }
 )
@@ -887,6 +900,7 @@ async function useSavedFilter(index) {
     )
 
     emit('applyFilter', null)
+    emit('apply-filter', null)
     savedFilterDialogVisible.value = false
   } catch (e) {
     console.error('Error using saved filter', e?.payload || e)

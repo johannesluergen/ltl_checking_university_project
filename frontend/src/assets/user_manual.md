@@ -119,15 +119,6 @@ Click a case in the variants list to open its Trace Viewer.
 
 ## 7. Troubleshooting
 
-| Issue                                          | Cause                                           | Resolution                                                                   |
-| ---------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Invalid file type`                            | Unsupported extension                           | Upload `.csv` or `.xes` only                                                 |
-| `Mapping missing required keys`                | One or more dropdowns unset                     | Select every logical field                                                   |
-| `Mapped columns not found`                     | Chosen column is absent in the stored DataFrame | Re-upload, double-check column names, or inspect `/eventlog/plain_event_log` |
-| `Network error while fetching evaluation`      | Backend still processing or unreachable         | Ensure the backend is running and retry                                      |
-| `There is no internal event log to filter on`  | Server restarted after upload                   | Upload and map a log again                                                   |
-| `No breakpoint returned / wrong case category` | The case is not `pure_NSAT`                     | Filter for `pure_NSAT` first, then open a `pure_NSAT` case and try again     |
-
----
+## See ltl/docs/user_manual.md for details.
 
 Last updated: 2025-12-14
