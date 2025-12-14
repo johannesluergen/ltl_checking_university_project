@@ -114,6 +114,11 @@ const props = defineProps({
     required: false,
     default: () => [],
   },
+  mapping: {
+    type: Object,
+    required: false,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['traceLoaded', 'open-variants'])
@@ -169,17 +174,38 @@ async function loadTrace(caseIdToLoad, signal) {
     // Backend returns a list of event rows (same format as /evaluate/expanded), not a wrapped object.
     const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
 
+    const mappingActivityKey = props.mapping?.activity
+    const mappingTimestampKey = props.mapping?.timestamp
+    const mappingResourceKey = props.mapping?.resource
+
     const normalizedEvents = rows.map((row) => {
       const activity =
+        (mappingActivityKey ? row?.[mappingActivityKey] : undefined) ??
         row?.activity ??
+        row?.action ??
         row?.['concept:name'] ??
         row?.['concept_name'] ??
         row?.Activity ??
         row?.name ??
         ''
+
       const timestamp =
-        row?.timestamp ?? row?.['time:timestamp'] ?? row?.time ?? row?.date ?? row?.ts ?? ''
-      const resource = row?.resource ?? row?.['org:resource'] ?? row?.res ?? ''
+        (mappingTimestampKey ? row?.[mappingTimestampKey] : undefined) ??
+        row?.timestamp ??
+        row?.['time:timestamp'] ??
+        row?.time ??
+        row?.date ??
+        row?.ts ??
+        ''
+
+      const resource =
+        (mappingResourceKey ? row?.[mappingResourceKey] : undefined) ??
+        row?.resource ??
+        row?.actor ??
+        row?.['org:resource'] ??
+        row?.res ??
+        ''
+
       const satisfied = row?.['Satisfied?'] ?? row?.satisfied ?? row?.status ?? ''
       return { activity, timestamp, resource, satisfied }
     })

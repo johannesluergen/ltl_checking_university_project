@@ -493,10 +493,14 @@ async function fetchTraceForCase(caseIdToLoad) {
     const data = await resp.json().catch(() => null)
     const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
 
+    const mappedActivityKey = props.mapping?.activity
+
     const allActivities = rows
       .map((row) => {
         return (
+          (mappedActivityKey ? row?.[mappedActivityKey] : undefined) ??
           row?.activity ??
+          row?.action ??
           row?.['concept:name'] ??
           row?.['concept_name'] ??
           row?.Activity ??

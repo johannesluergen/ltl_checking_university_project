@@ -41,6 +41,7 @@
       v-if="viewerStep === 'trace'"
       :caseId="traceCaseId"
       :cases="cases"
+      :mapping="mapping"
       @open-variants="openVariantsFromTraceViewer"
     />
 
