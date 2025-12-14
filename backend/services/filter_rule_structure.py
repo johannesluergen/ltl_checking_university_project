@@ -100,16 +100,6 @@ class Filter_Rule(BaseModel):
         else:  # all is good
             return
 
-    # also not a validator since this specific check is log-dependent and we want to call it when-
-    # ever the frontend wants to put/post a new filter
-    def is_attribute_key_valid(self, log: pd.DataFrame):
-        if "attribute_key" in self.required_params.keys():
-            if not (self.required_params["attribute_key"] in log.columns):
-                raise ValueError(
-                    f"{self.required_params['attribute_key']} is not a valid "
-                    "attribute_key! Must be a column name of the currently uploaded log!"
-                )
-
 
 def _check_list(ls: list):
     # this helper function simply returns if ls is a valid list, but raises a ValueError if not
@@ -328,3 +318,17 @@ class Extended_Filter_Rule(Filter_Rule):
         return_dict = copy.deepcopy(self.model_dump())
         _without_tuples(return_dict)
         return return_dict
+
+    # also not a validator since this specific check is log-dependent and we want to call it when-
+    # ever the frontend wants to put/post a new filter
+    def is_attribute_key_valid(self, log: pd.DataFrame):
+        if self.type_of_node == "leaf":
+            if "attribute_key" in self.required_params.keys():
+                if not (self.required_params["attribute_key"] in log.columns):
+                    raise ValueError(
+                        f"{self.required_params['attribute_key']} is not a valid "
+                        "attribute_key! Must be a column name of the currently uploaded log!"
+                    )
+        else:
+            for child in self.children:
+                child.is_attribute_key_valid(log)
