@@ -10,55 +10,72 @@
         </Button>
       </div>
     </div>
-
-    <div class="Change-Event-Log-Button">
-      <Button
-        v-if="is_expanded"
-        class="open-upload"
-        label="Change Event-Log"
-        @click="uploadVisible = true"
-      />
-      <Dialog
-        v-model:visible="uploadVisible"
-        modal
-        header="Upload Event-Log"
-        :style="{ width: '30vw' }"
-      >
-        <UploadWindow :navigateAfterUpload="false" @uploaded="handleUploaded" />
-      </Dialog>
-    </div>
-
-    <nav class="menu-items">
-      <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
-
-      <!-- Stats Panel: visible in the sidebar when window is <= 2/3 of the screen width -->
-      <div v-if="showStatsInSidebar" class="stats-panel-sidebar">
-        <div class="stats-title">Global Log Statistics</div>
-        <div class="stat-row">
-          <span>Avg. trace length</span>
-          <span class="stat-value">{{ logStats.average_trace_length.toFixed(2) }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Med. trace length</span>
-          <span class="stat-value">{{ logStats.median_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Min. trace length</span>
-          <span class="stat-value">{{ logStats.min_trace_length }}</span>
-        </div>
-        <div class="stat-row">
-          <span>Max. trace length</span>
-          <span class="stat-value">{{ logStats.max_trace_length }}</span>
-        </div>
+    <div class="sidebar-content">
+      <div class="Change-Event-Log-Button">
+        <Button
+          v-if="is_expanded"
+          class="open-upload"
+          label="Change Event-Log"
+          @click="uploadVisible = true"
+        />
+        <Dialog
+          v-model:visible="uploadVisible"
+          modal
+          header="Upload Event-Log"
+          :style="{ width: '30vw' }"
+        >
+          <UploadWindow :navigateAfterUpload="false" @uploaded="handleUploaded" />
+        </Dialog>
       </div>
-    </nav>
+
+      <nav class="menu-items">
+        <li><a href="#" class="menu-link" @click.prevent="guideVisible = true">User manual</a></li>
+
+        <!-- Stats Panel: visible in the sidebar when window is <= 2/3 of the screen width -->
+        <div v-if="showStatsInSidebar" class="stats-panel-sidebar">
+          <div class="stats-title">Global Log Statistics</div>
+
+          <div v-if="statsError" class="stats-error">
+            {{ statsError }}
+          </div>
+          <div v-else-if="!statsLoaded" class="stats-loading">Loading stats...</div>
+
+          <template v-else>
+            <div class="stat-row">
+              <span>Avg. trace length</span>
+              <span class="stat-value">{{
+                Number(logStats?.average_trace_length ?? 0).toFixed(2)
+              }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Med. trace length</span>
+              <span class="stat-value">{{
+                Number(logStats?.median_trace_length ?? 0).toFixed(2)
+              }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Min. trace length</span>
+              <span class="stat-value">{{
+                Number(logStats?.min_trace_length ?? 0).toFixed(2)
+              }}</span>
+            </div>
+            <div class="stat-row">
+              <span>Max. trace length</span>
+              <span class="stat-value">{{
+                Number(logStats?.max_trace_length ?? 0).toFixed(2)
+              }}</span>
+            </div>
+          </template>
+        </div>
+      </nav>
+    </div>
 
     <Guide v-model:guideVisible="guideVisible" />
   </aside>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import UploadWindow from '@/components/UploadWindow.vue'
@@ -70,12 +87,30 @@ const guideVisible = ref(false)
 const is_expanded = ref(false)
 const uploadVisible = ref(false)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
-const logStats = ref(null)
+const logStats = ref({
+  average_trace_length: 0,
+  median_trace_length: 0,
+  min_trace_length: 0,
+  max_trace_length: 0,
+})
+const statsLoaded = ref(false)
+const statsError = ref('')
+
+const props = defineProps({
+  file: String,
+})
+
+watch(
+  () => props.file,
+  async (newFile) => {
+    if (!newFile) return
+    await fetchLogStats()
+  },
+  { immediate: true }
+)
 
 // Show the stats in the sidebar
-const showStatsInSidebar = computed(() => {
-  return !!logStats.value
-})
+const showStatsInSidebar = computed(() => is_expanded.value)
 
 const emit = defineEmits(['uploadedEventLog'])
 
@@ -83,18 +118,37 @@ const ToggleMenu = () => {
   is_expanded.value = !is_expanded.value
 }
 
-function handleUploaded(payload) {
+async function handleUploaded(payload) {
   uploadVisible.value = false
   emit('uploadedEventLog', payload)
 }
 
 async function fetchLogStats() {
   try {
-    const resp = await fetch(`${API_BASE}/eventlog/stats`)
-    if (!resp.ok) return
+    statsError.value = ''
+    const url = `${API_BASE}/eventlog/stats?ts=${Date.now()}`
+    const resp = await fetch(url, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+    })
+
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '')
+      if (resp.status === 400 && text.includes('case_id')) {
+        statsError.value =
+          'Statistics not available yet. Please upload an event log and complete the case ID mapping.'
+      } else {
+        statsError.value = 'Statistics could not be loaded.'
+      }
+      statsLoaded.value = false
+      return
+    }
+
     logStats.value = await resp.json()
+    statsLoaded.value = true
   } catch (err) {
-    console.error('Failed to load log stats', err)
+    statsError.value = err?.message || 'Failed to load stats'
+    statsLoaded.value = false
   }
 }
 
@@ -133,6 +187,17 @@ aside {
 
 aside.is_expanded {
   width: 250px;
+}
+
+.sidebar-content {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+aside.is_expanded .sidebar-content {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .sidebar-header {
@@ -270,5 +335,18 @@ aside.is_expanded .menu-list {
 
 .stat-value {
   font-weight: 700;
+}
+
+.stats-error {
+  margin-top: 8px;
+  padding: 10px 12px;
+
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
 </style>

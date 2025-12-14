@@ -1,6 +1,6 @@
 <template>
   <div class="Sidebar">
-    <AppSidebar @uploadedEventLog="handleUploaded" />
+    <AppSidebar @uploadedEventLog="handleUploaded" :file="file" />
   </div>
 
   <MapColumnsComponent
@@ -373,7 +373,19 @@ async function openVariantsFromTraceViewer(payload) {
 :global(.viewer-header .p-dialog-header-close) {
   color: #fff !important;
 }
+
 :global(.viewer-header .p-dialog-header-close:hover) {
   background: rgba(255, 255, 255, 0.12) !important;
+}
+
+:global(.viewer-dialog .p-dialog) {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+:global(.viewer-dialog .p-dialog-content) {
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
+  overflow: hidden;
 }
 </style>
