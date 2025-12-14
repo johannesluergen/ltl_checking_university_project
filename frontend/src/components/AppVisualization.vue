@@ -212,8 +212,8 @@
             class="case-card"
             role="button"
             tabindex="0"
-            @click="openTrace(resolveCaseId(entry))"
-            @keydown.enter="openTrace(resolveCaseId(entry))"
+            @click="clickOnCase(entry)"
+            @keydown.enter="clickOnCase(entry)"
           >
             <!-- @click="clickOnCase(entry)"   -->
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
@@ -261,8 +261,8 @@
             class="case-card"
             role="button"
             tabindex="0"
-            @click="openTrace(resolveCaseId(entry))"
-            @keydown.enter="openTrace(resolveCaseId(entry))"
+            @click="clickOnCase(entry)"
+            @keydown.enter="clickOnCase(entry)"
           >
             <!-- @click="clickOnCase(entry)" -->
             <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
@@ -296,19 +296,6 @@
   </div>
   <!-- /evaluation_Window -->
 
-  <!-- Saved Filters Dialog -->
-  <Dialog
-    v-model:visible="traceDialogVisible"
-    header="Trace Viewer"
-    :modal="true"
-    :closable="true"
-    :style="{ width: '700px' }"
-  >
-    <div style="min-height: 300px">
-      <TraceViewer :caseId="selectedCase" :cases="props.cases" @traceLoaded="onTraceLoaded" />
-    </div>
-  </Dialog>
-
   <Dialog
     v-model:visible="savedFilterDialogVisible"
     header="Choose saved filter"
@@ -340,37 +327,11 @@
       </div>
     </div>
   </Dialog>
-
-  <!-- Category-Selection -->
-  <div
-    v-if="isCategoryDialogOpen"
-    class="category-dialog-backdrop"
-    @click.self="cancelDialogCategory"
-  >
-    <div class="category-dialog">
-      <h3>Select category</h3>
-      <label class="category-dialog-label">
-        Category:
-        <select v-model="selectedCategory">
-          <option value="all">all</option>
-          <option value="mixed">mixed</option>
-          <option value="pure_SAT">pure_SAT</option>
-          <option value="pure_NSAT">pure_NSAT</option>
-        </select>
-      </label>
-
-      <div class="category-dialog-actions">
-        <button type="button" @click="cancelDialogCategory">Cancel</button>
-        <button type="button" @click="confirmCategory">Show variants</button>
-      </div>
-    </div>
-  </div>
 </template>
 
 <script setup>
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import TraceViewer from './TraceViewer.vue'
 import { defineProps, computed, ref, onMounted, defineEmits, watch } from 'vue'
 import { apiRequest, API_BASE } from '@/utils/api'
 
@@ -384,12 +345,8 @@ const logStats = ref(null)
 const exportError = ref('')
 const savedFilters = ref([])
 const savedFilterDialogVisible = ref(false)
-const traceDialogVisible = ref(false)
-const selectedCase = ref(null)
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
-const isCategoryDialogOpen = ref(false)
 const dialogCaseEntry = ref(null)
-const selectedCategory = ref('all')
 
 const caseActivities = ref({})
 
@@ -508,19 +465,19 @@ function addFieldPair() {
   }
 }
 
-function openTrace(caseId) {
-  const cid = caseId != null ? String(caseId) : ''
-  if (!cid) return
+function clickOnCase(entry) {
+  dialogCaseEntry.value = entry
 
-  // Kick off a background fetch to populate a per-case cache for activities (never block opening)
-  try {
-    fetchTraceForCase(cid).catch(() => {})
-  } catch {
-    // ignore
+  const cid = resolveCaseId(entry)
+  if (cid) {
+    try {
+      fetchTraceForCase(String(cid)).catch(() => {})
+    } catch {
+      // ignore
+    }
   }
 
-  selectedCase.value = cid
-  traceDialogVisible.value = true
+  emit('case_selected', { entry: dialogCaseEntry.value })
 }
 
 async function fetchTraceForCase(caseIdToLoad) {
@@ -561,16 +518,7 @@ async function fetchTraceForCase(caseIdToLoad) {
   }
 }
 
-function onTraceLoaded(payload) {
-  const caseId = payload?.caseId
-  const activities = payload?.activities
-  const remaining = payload?.remaining
-  if (!caseId || !Array.isArray(activities)) return
-  caseActivities.value = {
-    ...caseActivities.value,
-    [caseId]: { shown: activities, remaining: typeof remaining === 'number' ? remaining : 0 },
-  }
-}
+// Variants are opened from TraceViewer (MainView Dialog).
 
 function activitiesPreviewForCase(caseId) {
   const preview = caseActivities.value?.[caseId]
@@ -950,18 +898,7 @@ async function deleteSavedFilter(index) {
   }
 }
 
-// Function to emit caseId for showing variants when clicking on a case
-function confirmCategory() {
-  if (!dialogCaseEntry.value) return
-  emit('case_selected', { entry: dialogCaseEntry.value, category: selectedCategory.value })
-  isCategoryDialogOpen.value = false
-  dialogCaseEntry.value = null
-}
-
-function cancelDialogCategory() {
-  isCategoryDialogOpen.value = false
-  dialogCaseEntry.value = null
-}
+// Variants are opened from TraceViewer (MainView Dialog).
 </script>
 
 <style scoped>
@@ -1444,57 +1381,5 @@ button.FilterButton.selected,
 .scrollcontainer::-webkit-scrollbar-thumb:hover,
 .scrollcontent::-webkit-scrollbar-thumb:hover {
   background: #a8a8a8;
-}
-
-.category-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1500;
-}
-
-.category-dialog {
-  background: #ffffff;
-  padding: 16px 20px;
-  border-radius: 12px;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.4);
-  min-width: 320px;
-  max-width: 400px;
-}
-
-.category-dialog h3 {
-  margin: 0 0 12px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: black;
-}
-
-.category-dialog-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-  color: black;
-}
-
-.category-dialog-label select {
-  flex: 1;
-}
-
-.category-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.category-dialog-actions button {
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid #e5e7eb;
-  cursor: pointer;
 }
 </style>

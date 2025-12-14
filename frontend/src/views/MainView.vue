@@ -22,15 +22,37 @@
     @case_selected="handleCaseClick"
   />
 
-  <VariantsComponent
-    v-if="isVariantsDialogOpen"
-    @close="isVariantsDialogOpen = false"
-    :case-entry="selectedCaseId"
-    :case-label="selectedCaseLabel"
-    :variants="selectedCaseVariants"
-    :loading="dialogLoading"
-    :error="dialogError"
-  />
+  <Dialog
+    v-model:visible="isViewerOpen"
+    modal
+    class="viewer-dialog"
+    :closable="true"
+    :style="{ width: '80vw', maxWidth: '1400px' }"
+    :contentStyle="{ padding: '0', height: '75vh', overflow: 'hidden' }"
+  >
+    <template #header>
+      <div class="viewer-header-inner">
+        <span v-if="viewerStep === 'trace'">Trace for Case: {{ traceCaseId }}</span>
+        <span v-else>Variants for Case: {{ selectedCaseLabel }}</span>
+      </div>
+    </template>
+
+    <TraceComponent
+      v-if="viewerStep === 'trace'"
+      :caseId="traceCaseId"
+      :cases="cases"
+      @open-variants="openVariantsFromTraceViewer"
+    />
+
+    <VariantsComponent
+      v-else
+      :case-label="selectedCaseLabel"
+      :variants="selectedCaseVariants"
+      :loading="dialogLoading"
+      :error="dialogError"
+      @select-case="handleCaseClick"
+    />
+  </Dialog>
 </template>
 
 <script setup>
@@ -38,9 +60,11 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import MapColumnsComponent from '@/components/MapColumns.vue'
 import VisualizeComponent from '@/components/AppVisualization.vue'
 import VariantsComponent from '@/components/AppVariants.vue'
+import TraceComponent from '@/components/TraceViewer.vue'
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiRequest, API_BASE } from '@/utils/api'
+import Dialog from 'primevue/dialog'
 
 const route = useRoute()
 const file = ref('')
@@ -52,12 +76,13 @@ const error = ref('')
 const cases = ref([])
 const loading = ref(false)
 const currentFilter = ref(null)
-const selectedCaseId = ref(null)
-const selectedCaseRefId = ref('')
-const isVariantsDialogOpen = ref(false)
+const viewerStep = ref('trace')
 const selectedCaseVariants = ref([])
 const dialogLoading = ref(false)
 const dialogError = ref('')
+const isViewerOpen = ref(false)
+const traceCaseId = ref(null)
+const selectedCaseEntry = ref(null)
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -134,8 +159,10 @@ function handleUploaded(payload) {
   columns.value = payload.columns || []
   step.value = 'map'
   currentFilter.value = null
-  selectedCaseId.value = null
-  selectedCaseRefId.value = ''
+  viewerStep.value = 'trace'
+  isViewerOpen.value = false
+  traceCaseId.value = null
+  selectedCaseEntry.value = null
 }
 
 async function onApplyFilter(payload) {
@@ -255,22 +282,85 @@ async function loadCaseVariants(category, ref_case_id) {
 
 const caseIdKey = computed(() => mapping.value?.caseId || 'case_id')
 
-function resolveEntryCaseId(entry) {
-  if (!entry) return ''
-  if (typeof entry === 'string') return entry
+const selectedCaseLabel = computed(() => {
+  const entry = selectedCaseEntry.value
+  if (!entry) return 'Unknown'
+
   const key = caseIdKey.value
   return entry.ref_case_id ?? entry[key] ?? entry.case_id ?? entry['case:concept:name'] ?? ''
 }
 
 const selectedCaseLabel = computed(() => selectedCaseRefId.value || 'Unknown')
 
-async function handleCaseClick({ entry, category }) {
-  selectedCaseId.value = entry
-  selectedCaseRefId.value = resolveEntryCaseId(entry)
-  isVariantsDialogOpen.value = true
+async function handleCaseClick({ entry }) {
+  isViewerOpen.value = true
+  selectedCaseEntry.value = entry
+  viewerStep.value = 'trace'
+  const idKey = caseIdKey.value
+  traceCaseId.value = entry.ref_case_id ?? entry[idKey] ?? entry.case_id ?? entry.id
+}
 
-  await loadCaseVariants(category, selectedCaseRefId.value)
+async function openVariantsFromTraceViewer(payload) {
+  const { entry, category } = payload || {}
+  if (!entry) return
+
+  viewerStep.value = 'variants'
+  await loadCaseVariants(category || 'all', entry)
 }
 </script>
 
-<style scoped></style>
+<style scoped>
+.viewer-dialog :deep(.p-dialog) {
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.viewer-dialog :deep(.p-dialog-header) {
+  padding: 0 !important;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+
+  background: linear-gradient(90deg, #000000, #1a1a1a);
+  color: white;
+
+  border-radius: 16px 16px 0 0;
+}
+
+.viewer-dialog :deep(.p-dialog-header-content) {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewer-header-inner {
+  width: 100%;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  padding: 0 56px;
+}
+
+.viewer-dialog :deep(.p-dialog-header-icons) {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.viewer-dialog :deep(.p-dialog-header-icon),
+.viewer-dialog :deep(.p-dialog-header-close) {
+  color: white !important;
+}
+
+.viewer-dialog :deep(.p-dialog-header-icon:hover),
+.viewer-dialog :deep(.p-dialog-header-close:hover) {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.viewer-dialog :deep(.p-dialog-content) {
+  padding: 0 !important;
+  overflow: hidden;
+}
+</style>

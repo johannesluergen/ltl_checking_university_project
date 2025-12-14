@@ -22,12 +22,15 @@
         <strong>Status:</strong>
         <span>{{ trace.status }}</span>
       </div>
-      <Button
-        class="bp-button"
-        label="Point out breakpoint"
-        @click="pointOutBreakpoint"
-        :loading="breakpointLoading"
-      />
+      <div class="trace-actions">
+        <Button class="bp-button" label="View variants" @click="openVariantsDialog" />
+        <Button
+          class="bp-button"
+          label="Point out breakpoint"
+          @click="pointOutBreakpoint"
+          :loading="breakpointLoading"
+        />
+      </div>
     </header>
     <div v-if="breakpointInfo" class="bp-banner">
       Breaking point: {{ breakpointInfo.activity_name }} (step
@@ -35,6 +38,31 @@
     </div>
     <div v-else-if="breakpointError" class="bp-banner error">
       {{ breakpointError }}
+    </div>
+
+    <!-- Category-Selection -->
+    <div
+      v-if="isCategoryDialogOpen"
+      class="category-dialog-backdrop"
+      @click.self="cancelDialogCategory"
+    >
+      <div class="category-dialog">
+        <h3>Select category</h3>
+        <label class="category-dialog-label">
+          Category:
+          <select v-model="selectedCategory">
+            <option value="all">all</option>
+            <option value="mixed">mixed</option>
+            <option value="pure_SAT">pure_SAT</option>
+            <option value="pure_NSAT">pure_NSAT</option>
+          </select>
+        </label>
+
+        <div class="category-dialog-actions">
+          <button type="button" @click="cancelDialogCategory">Cancel</button>
+          <button type="button" @click="confirmCategory">Show variants</button>
+        </div>
+      </div>
     </div>
 
     <!-- Timeline -->
@@ -102,7 +130,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['traceLoaded'])
+const emit = defineEmits(['traceLoaded', 'open-variants'])
 
 const trace = ref(null)
 const deviations = ref(null)
@@ -110,6 +138,8 @@ const breakpointIndex = ref(null)
 const breakpointInfo = ref(null)
 const breakpointError = ref('')
 const breakpointLoading = ref(false)
+const isCategoryDialogOpen = ref(false)
+const selectedCategory = ref('all')
 
 let controller = null
 
@@ -254,6 +284,24 @@ async function pointOutBreakpoint() {
     breakpointLoading.value = false
   }
 }
+
+function openVariantsDialog() {
+  const caseId = trace.value?.case_id || props.caseId
+  if (!caseId) return
+  selectedCategory.value = 'all'
+  isCategoryDialogOpen.value = true
+}
+
+function confirmCategory() {
+  const caseId = trace.value?.case_id || props.caseId
+  if (!caseId) return
+  emit('open-variants', { entry: caseId, category: selectedCategory.value })
+  isCategoryDialogOpen.value = false
+}
+
+function cancelDialogCategory() {
+  isCategoryDialogOpen.value = false
+}
 </script>
 
 <style scoped>
@@ -281,6 +329,16 @@ async function pointOutBreakpoint() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.trace-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
 }
 
 .trace-event-row {
@@ -343,5 +401,57 @@ ul {
   list-style: none;
   padding: 0;
   margin: 0;
+}
+
+.category-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1500;
+}
+
+.category-dialog {
+  background: #ffffff;
+  padding: 16px 20px;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.4);
+  min-width: 320px;
+  max-width: 400px;
+}
+
+.category-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: black;
+}
+
+.category-dialog-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: black;
+}
+
+.category-dialog-label select {
+  flex: 1;
+}
+
+.category-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.category-dialog-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  cursor: pointer;
 }
 </style>

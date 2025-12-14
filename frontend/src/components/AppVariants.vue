@@ -1,25 +1,21 @@
 <template>
-  <div class="dialog-backdrop" @click.self="$emit('close')">
-    <div class="dialog-window">
-      <div class="scrollcontainer">
-        <div class="BoxName">
-          Variants for Case: {{ caseLabel }}
-          <button class="close" @click="$emit('close')">✕</button>
-        </div>
+  <div class="variants-root">
+    <div class="scrollcontent">
+      <div v-if="error" class="error">{{ error }}</div>
+      <div v-else-if="loading" class="empty">Please wait, cases will appear shortly.</div>
+      <div v-else-if="variants.length === 0" class="empty">No variants for this trace.</div>
 
-        <div class="scrollcontent">
-          <div v-if="error" class="error">{{ error }}</div>
-          <div v-else-if="loading" class="empty">Please wait, cases will appear shortly.</div>
-          <div v-else-if="variants.length === 0" class="empty">No variants for this trace.</div>
-          <div v-else class="cases">
-            <div
-              v-for="(entry, index) in variants"
-              :key="entry.ref_case_id ?? entry.case_id ?? index"
-              class="case-card"
-            >
-              <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
-            </div>
-          </div>
+      <div v-else class="cases">
+        <div
+          v-for="(entry, index) in variants"
+          :key="entry.ref_case_id ?? entry.case_id ?? index"
+          class="case-card"
+          role="button"
+          tabindex="0"
+          @click="clickOnCase(entry)"
+          @keydown.enter="clickOnCase(entry)"
+        >
+          <div class="case-header">Case ID: {{ resolveCaseId(entry) }}</div>
         </div>
       </div>
     </div>
@@ -27,11 +23,9 @@
 </template>
 
 <script setup>
+const emit = defineEmits(['select-case'])
+
 defineProps({
-  caseEntry: {
-    type: Object,
-    default: null,
-  },
   caseLabel: {
     type: String,
     default: 'Unknown',
@@ -49,72 +43,24 @@ const resolveCaseId = (entry) => {
   if (typeof entry === 'string') return entry
   return entry.ref_case_id ?? entry.case_id ?? entry['case:concept:name'] ?? 'Unknown'
 }
+
+const clickOnCase = (entry) => {
+  emit('select-case', { entry })
+}
 </script>
 
 <style scoped>
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 2000;
-}
-
-.dialog-window {
-  background: white;
-  border-radius: 12px;
-  padding: 0;
-  max-height: 90vh;
-  max-width: 1400px;
-  overflow: hidden;
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
-}
-
-.close {
-  position: absolute;
-  right: 12px;
-  top: 12px;
-  border: none;
-  background: transparent;
-  color: white;
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.BoxName {
-  padding: 16px;
-  font-size: 20px;
-  font-weight: 600;
-  text-align: center;
-  background: linear-gradient(90deg, #000000, #1a1a1a);
-  color: white;
-  border-bottom: 1px solid #e2e2e2;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  position: relative;
-}
-
-.scrollcontainer {
+.variants-root {
   display: flex;
   flex-direction: column;
-  min-width: 1000px;
   height: 70vh;
-  max-height: 750px;
-  flex: 1;
-  margin: 0;
-  border: 2px solid black;
-  border-radius: 10px;
-  color: black;
-  background-color: white;
-  overflow: hidden;
+  background: white;
 }
 
 .scrollcontent {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 10px 12px;
+  padding: 12px 16px;
 }
 
 .cases {
@@ -130,9 +76,17 @@ const resolveCaseId = (entry) => {
   background: #fff;
 }
 
+.case-card:focus {
+  outline: 3px solid rgba(34, 211, 122, 0.25);
+}
+
+.case-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
+
 .case-header {
   font-weight: 600;
-  margin-bottom: 8px;
 }
 
 .error {
@@ -142,10 +96,6 @@ const resolveCaseId = (entry) => {
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
-  max-height: 120px;
-  overflow-y: auto;
-  width: 100%;
-  max-width: 330px;
 }
 
 .empty {
