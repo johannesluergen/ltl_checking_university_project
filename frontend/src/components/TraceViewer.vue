@@ -22,8 +22,10 @@
       Breaking point: {{ breakpointInfo.activity_name }} (step
       {{ breakpointInfo.index_in_trace + 1 }})
     </div>
-    <div v-else-if="breakpointError" class="bp-banner error">
-      {{ breakpointError }}
+    <div v-else-if="breakpointError" class="bp-error-wrapper">
+      <div class="bp-banner error">
+        {{ breakpointError }}
+      </div>
     </div>
 
     <!-- Category-Selection -->
@@ -332,6 +334,11 @@ function cancelDialogCategory() {
   gap: 12px;
 }
 
+.trace-container {
+  padding: 20px 24px;
+  box-sizing: border-box;
+}
+
 .trace-actions {
   display: flex;
   gap: 10px;
@@ -370,6 +377,12 @@ function cancelDialogCategory() {
   background: #eef2ff;
   color: #1f2937;
   border: 1px solid #c7d2fe;
+}
+
+.bp-error-wrapper {
+  display: flex;
+  justify-content: center; /* horizontal mittig */
+  margin: 12px 0 16px;
 }
 
 .bp-banner.error {

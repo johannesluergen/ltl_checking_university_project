@@ -350,6 +350,7 @@ const dialogCaseEntry = ref(null)
 
 const caseActivities = ref({})
 
+/*
 // When the window width becomes <= 2/3 of the physical screen width,
 // hide the stats panel here and show it in the sidebar instead.
 const showStatsInVisualization = computed(() => {
@@ -364,7 +365,7 @@ const showStatsInVisualization = computed(() => {
     return true
   }
 })
-
+*/
 const emit = defineEmits(['applyFilter', 'case_selected'])
 
 const props = defineProps({
@@ -902,7 +903,9 @@ async function deleteSavedFilter(index) {
   }
 }
 
-// Variants are opened from TraceViewer (MainView Dialog).
+function toggleNot(index) {
+  fields.value[index].isNot = !fields.value[index].isNot
+}
 </script>
 
 <style scoped>
