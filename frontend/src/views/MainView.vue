@@ -40,6 +40,7 @@ import VisualizeComponent from '@/components/AppVisualization.vue'
 import VariantsComponent from '@/components/AppVariants.vue'
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { apiRequest, API_BASE } from '@/utils/api'
 
 const route = useRoute()
 const file = ref('')
@@ -52,12 +53,11 @@ const cases = ref([])
 const loading = ref(false)
 const currentFilter = ref(null)
 const selectedCaseId = ref(null)
+const selectedCaseRefId = ref('')
 const isVariantsDialogOpen = ref(false)
 const selectedCaseVariants = ref([])
 const dialogLoading = ref(false)
 const dialogError = ref('')
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -69,13 +69,7 @@ async function loadEvaluation() {
   const maxAttempts = 3
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const resp = await fetch(`${API_BASE}/evaluate/`)
-      const data = await resp.json().catch(() => null)
-      if (!resp.ok) {
-        error.value = data?.detail || data?.message || 'Failed to load evaluation results.'
-        loading.value = false
-        return
-      }
+      const data = await apiRequest(`${API_BASE}/evaluate/`)
       let payload = data
       if (typeof payload === 'string') {
         try {
@@ -95,7 +89,7 @@ async function loadEvaluation() {
       }
     }
   }
-  error.value = 'Network error while fetching evaluation.'
+  error.value = lastError?.message || 'Network error while fetching evaluation.'
   loading.value = false
   if (lastError) {
     console.error('Evaluate fetch failed:', lastError)
@@ -140,6 +134,8 @@ function handleUploaded(payload) {
   columns.value = payload.columns || []
   step.value = 'map'
   currentFilter.value = null
+  selectedCaseId.value = null
+  selectedCaseRefId.value = ''
 }
 
 async function onApplyFilter(payload) {
@@ -161,43 +157,17 @@ async function onApplyFilter(payload) {
       return
     }
 
-    const resp = await fetch(`${API_BASE}/filter-rule/currently-active`, {
+    await apiRequest(`${API_BASE}/filter-rule/currently-active`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(extendedRule),
     })
 
-    if (!resp.ok) {
-      const data = await resp.json().catch(() => null)
-      const rawDetail = data?.detail
-
-      let msg = 'Failed to update currently active filter.'
-
-      if (typeof rawDetail === 'string') {
-        if (rawDetail.includes('Required parameters do not match')) {
-          msg =
-            'Some required parameters are missing or invalid. Please fill all parameter fields of the selected rules.'
-        } else if (rawDetail.includes('Wrong payload format')) {
-          msg = 'The current filter definition is invalid. Please check your rules and parameters.'
-        } else {
-          msg = rawDetail
-        }
-      }
-
-      if (Array.isArray(rawDetail)) {
-        msg = rawDetail.map((e) => e.msg).join('; ')
-      }
-
-      error.value = msg
-      console.error('Filter update failed:', rawDetail)
-      return
-    }
-
     await loadCurrentFilter()
     await loadEvaluation()
   } catch (e) {
-    console.error('Error while applying filter:', e)
-    error.value = 'Network error while applying filter.'
+    console.error('Error while applying filter:', e?.payload || e)
+    error.value = e?.message || 'Network error while applying filter.'
   } finally {
     loading.value = false
   }
@@ -257,9 +227,7 @@ function buildExtendedFilterRuleFromPayload(payload) {
 
 async function loadCurrentFilter() {
   try {
-    const resp = await fetch(`${API_BASE}/filter-rule/currently-active-with-parameters`)
-    if (!resp.ok) return
-    const data = await resp.json().catch(() => null)
+    const data = await apiRequest(`${API_BASE}/filter-rule/currently-active-with-parameters`)
     currentFilter.value = data
   } catch (e) {
     console.error('Failed to load current filter', e)
@@ -275,18 +243,11 @@ async function loadCaseVariants(category, ref_case_id) {
 
   try {
     const url = `${API_BASE}/evaluate/${category}-variants-of-case-${encodeURIComponent(ref_case_id)}`
-    const resp = await fetch(url)
-    const data = await resp.json().catch(() => null)
-
-    if (!resp.ok) {
-      dialogError.value = data?.detail || data?.message || 'Failed to load case variants.'
-      return
-    }
-
+    const data = await apiRequest(url)
     selectedCaseVariants.value = Array.isArray(data) ? data : []
   } catch (e) {
-    console.error('Error while fetching case variants:', e)
-    dialogError.value = 'Network error while fetching case variants.'
+    console.error('Error while fetching case variants:', e?.payload || e)
+    dialogError.value = e?.message || 'Network error while fetching case variants.'
   } finally {
     dialogLoading.value = false
   }
@@ -294,22 +255,21 @@ async function loadCaseVariants(category, ref_case_id) {
 
 const caseIdKey = computed(() => mapping.value?.caseId || 'case_id')
 
-const selectedCaseLabel = computed(() => {
-  const entry = selectedCaseId.value
-  if (!entry) return 'Unknown'
-
+function resolveEntryCaseId(entry) {
+  if (!entry) return ''
+  if (typeof entry === 'string') return entry
   const key = caseIdKey.value
-  return entry.ref_case_id ?? entry[key] ?? 'Unknown'
-})
+  return entry.ref_case_id ?? entry[key] ?? entry.case_id ?? entry['case:concept:name'] ?? ''
+}
+
+const selectedCaseLabel = computed(() => selectedCaseRefId.value || 'Unknown')
 
 async function handleCaseClick({ entry, category }) {
   selectedCaseId.value = entry
+  selectedCaseRefId.value = resolveEntryCaseId(entry)
   isVariantsDialogOpen.value = true
 
-  const id = caseIdKey.value
-  const refId = entry.ref_case_id ?? entry[id]
-
-  await loadCaseVariants(category, refId)
+  await loadCaseVariants(category, selectedCaseRefId.value)
 }
 </script>
 

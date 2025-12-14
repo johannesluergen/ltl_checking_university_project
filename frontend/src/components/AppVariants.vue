@@ -44,7 +44,11 @@ defineProps({
   loading: Boolean,
 })
 
-const resolveCaseId = (entry) => entry
+const resolveCaseId = (entry) => {
+  if (!entry) return 'Unknown'
+  if (typeof entry === 'string') return entry
+  return entry.ref_case_id ?? entry.case_id ?? entry['case:concept:name'] ?? 'Unknown'
+}
 </script>
 
 <style scoped>

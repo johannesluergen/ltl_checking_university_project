@@ -27,6 +27,7 @@
 <script setup>
 import { defineProps, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { apiRequest, API_BASE } from '@/utils/api'
 
 const allowedExtensions = ['xes', 'csv']
 
@@ -85,22 +86,14 @@ async function processFile(file) {
 
   uploading.value = true
   statusMessage.value = `Uploading ${file.name}...`
-  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
   const formData = new FormData()
   formData.append('file', file)
 
   try {
-    const resp = await fetch(`${API_BASE}/eventlog/upload`, {
+    const data = await apiRequest(`${API_BASE}/eventlog/upload`, {
       method: 'POST',
       body: formData,
     })
-    const data = await resp.json().catch(() => null)
-    if (!resp.ok) {
-      const detail = data?.detail || data?.message || 'Upload failed'
-      error.value = detail
-      statusMessage.value = ''
-      return
-    }
     // Expect mapping flow always
     if (data?.mapping_required && data?.temp_file && data?.file_type) {
       if (Array.isArray(data.columns)) {
@@ -125,8 +118,8 @@ async function processFile(file) {
       error.value = 'Unexpected server response.'
     }
   } catch (e) {
-    console.error('Upload failed:', e)
-    error.value = 'Network error while uploading.'
+    console.error('Upload failed:', e?.payload || e)
+    error.value = e?.message || 'Network error while uploading.'
     statusMessage.value = ''
   } finally {
     uploading.value = false

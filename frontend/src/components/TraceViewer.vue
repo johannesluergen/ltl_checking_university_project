@@ -2,9 +2,13 @@
   <div v-if="!props.caseId && props.cases && props.cases.length && !trace">
     <h3>All Cases</h3>
     <ul>
-      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom:6px">
-        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">View {{ resolveCaseIdFromEntry(c) }}</button>
-        <span style="margin-left:8px">- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span>
+      <li v-for="(c, i) in props.cases" :key="i" style="margin-bottom: 6px">
+        <button @click.prevent="loadTrace(resolveCaseIdFromEntry(c))">
+          View {{ resolveCaseIdFromEntry(c) }}
+        </button>
+        <span style="margin-left: 8px"
+          >- {{ c['Satisfied?'] || c.satisfied || c.status || '' }}</span
+        >
       </li>
     </ul>
   </div>
@@ -28,6 +32,13 @@
         />
       </div>
     </header>
+    <div v-if="breakpointInfo" class="bp-banner">
+      Breaking point: {{ breakpointInfo.activity_name }} (step
+      {{ breakpointInfo.index_in_trace + 1 }})
+    </div>
+    <div v-else-if="breakpointError" class="bp-banner error">
+      {{ breakpointError }}
+    </div>
 
     <div v-if="breakpointLoading" class="bp-status">Locating breakpoint…</div>
     <div v-else-if="breakpointError" class="bp-error">{{ breakpointError }}</div>
@@ -47,6 +58,10 @@
     </div>
 
     <!-- Timeline -->
+    <div class="trace-header-row">
+      <span class="trace-header-left">Activity</span>
+      <span class="trace-header-right">Timestamp — Resource (SAT)</span>
+    </div>
     <ul>
       <li
         v-for="(event, index) in trace.events"
@@ -74,25 +89,16 @@
     <h3>Deviation View</h3>
 
     <ul>
-      <li
-        v-for="(d, i) in deviations"
-        :key="i"
-      >
+      <li v-for="(d, i) in deviations" :key="i">
         <span v-if="d.type === 'normal'">
-            {{ d.activity }}
+          {{ d.activity }}
         </span>
 
-        <span v-else-if="d.type === 'missing'">
-            Missing: {{ d.activity }}
-        </span>
+        <span v-else-if="d.type === 'missing'"> Missing: {{ d.activity }} </span>
 
-        <span v-else-if="d.type === 'extra'">
-            Extra: {{ d.activity }}
-        </span>
+        <span v-else-if="d.type === 'extra'"> Extra: {{ d.activity }} </span>
 
-        <span v-else>
-            Expected: {{ d.expected }} → Found: {{ d.actual }}
-        </span>
+        <span v-else> Expected: {{ d.expected }} → Found: {{ d.actual }} </span>
       </li>
     </ul>
   </div>
@@ -102,18 +108,84 @@
   import Button from 'primevue/button'
   import { defineProps, ref, watch, onUnmounted, computed, nextTick } from 'vue'
 
-    const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
-    const props = defineProps({
-      caseId: {
-        type: String,
-        required: false
-      },
-      cases: {
-        type: Array,
-        required: false,
-        default: () => []
-      }
+const props = defineProps({
+  caseId: {
+    type: String,
+    required: false,
+  },
+  cases: {
+    type: Array,
+    required: false,
+    default: () => [],
+  },
+})
+
+const emit = defineEmits(['traceLoaded'])
+
+const trace = ref(null)
+const deviations = ref(null)
+const breakpointIndex = ref(null)
+const breakpointInfo = ref(null)
+const breakpointError = ref('')
+const breakpointLoading = ref(false)
+
+let controller = null
+
+watch(
+  () => props.caseId,
+  async (newCaseId) => {
+    if (controller) {
+      controller.abort()
+      controller = null
+    }
+    if (!newCaseId) {
+      trace.value = null
+      return
+    }
+
+    controller = new AbortController()
+    await loadTrace(newCaseId, controller.signal)
+    controller = null
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  if (controller) controller.abort()
+})
+
+async function loadTrace(caseIdToLoad, signal) {
+  try {
+    breakpointIndex.value = null
+    breakpointInfo.value = null
+    breakpointError.value = ''
+
+    const url = `${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(caseIdToLoad)}`
+    const resp = await fetch(url, { headers: { Accept: 'application/json' }, signal })
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '')
+      throw new Error(`Request failed: ${resp.status} ${resp.statusText} - ${text}`)
+    }
+    const data = await resp.json().catch(() => null)
+
+    // Backend returns a list of event rows (same format as /evaluate/expanded), not a wrapped object.
+    const rows = Array.isArray(data) ? data : Array.isArray(data?.events) ? data.events : []
+
+    const normalizedEvents = rows.map((row) => {
+      const activity =
+        row?.activity ??
+        row?.['concept:name'] ??
+        row?.['concept_name'] ??
+        row?.Activity ??
+        row?.name ??
+        ''
+      const timestamp =
+        row?.timestamp ?? row?.['time:timestamp'] ?? row?.time ?? row?.date ?? row?.ts ?? ''
+      const resource = row?.resource ?? row?.['org:resource'] ?? row?.res ?? ''
+      const satisfied = row?.['Satisfied?'] ?? row?.satisfied ?? row?.status ?? ''
+      return { activity, timestamp, resource, satisfied }
     })
 
     const trace = ref(null)
@@ -144,30 +216,54 @@
       }
     })
 
-    let controller = null
+    deviations.value = null
+    trace.value = {
+      case_id: caseIdToLoad,
+      status,
+      events: normalizedEvents,
+    }
 
-    watch(
-        () => props.caseId,
-        async (newCaseId) => {
-          if (controller) {
-            controller.abort()
-            controller = null
-          }
-          if (!newCaseId) {
-            trace.value = null
-            return
-          }
+    const allActivities = normalizedEvents.map((e) => e.activity).filter(Boolean)
+    const shownActivities = allActivities.slice(0, 10)
+    const remainingCount = Math.max(allActivities.length - shownActivities.length, 0)
 
-          controller = new AbortController()
-          await loadTrace(newCaseId, controller.signal)
-          controller = null
-        },
-        { immediate: true }
-    )
-
-    onUnmounted(() => {
-      if (controller) controller.abort()
+    emit('traceLoaded', {
+      caseId: caseIdToLoad,
+      activities: shownActivities,
+      remaining: remainingCount,
     })
+  } catch (err) {
+    if (err.name === 'AbortError') return
+    console.error('Failed to load trace', err)
+    trace.value = null
+  }
+}
+
+function formatTimestamp(ts) {
+  try {
+    return new Date(ts).toLocaleString()
+  } catch {
+    return ts
+  }
+}
+
+function resolveCaseIdFromEntry(entry) {
+  return (
+    entry?.case_id ??
+    entry?.caseId ??
+    entry?.['case:concept:name'] ??
+    entry?.case ??
+    entry?.id ??
+    'Unknown'
+  )
+}
+
+// Breakpoint handling
+function setBreakpoint(idx) {
+  if (!trace.value || !trace.value.events) return
+  if (idx < 0 || idx >= trace.value.events.length) return
+  breakpointIndex.value = idx
+}
 
     async function loadTrace(caseIdToLoad, signal) {
       try {
@@ -223,6 +319,7 @@
         trace.value = null
       }
     }
+  }
 
     function formatTimestamp(ts) {
         try {
@@ -409,16 +506,67 @@ flex: 0 0 auto;
   
 }
 
-.bp-inline >>> button,
-.bp-inline {
-  min-width: 36px;
-  padding: 0.25rem 0.6rem;
+.trace-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .trace-event-row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
   align-items: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+
+.trace-col-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bp-active {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.bp-banner {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #1f2937;
+  border: 1px solid #c7d2fe;
+}
+
+.bp-banner.error {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.trace-header-row {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: 16px;
+  color: #6b7280;
+  font-size: 12px;
+  margin: 10px 0 6px;
+  padding: 0 10px;
+}
+
+.trace-header-left,
+.trace-header-right {
+  font-weight: 600;
+}
+
+.trace-header-right {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .breakpoint-highlight {
