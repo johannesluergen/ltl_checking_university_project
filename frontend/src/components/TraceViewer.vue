@@ -85,8 +85,7 @@
 
 <script setup>
   import Button from 'primevue/button'
-  import Dialog from 'primevue/dialog'
-  import { defineProps, computed, ref, onMounted, defineEmits, watch, onUnmounted } from 'vue'
+  import { defineProps, computed, ref, watch, onUnmounted } from 'vue'
 
     const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
@@ -139,28 +138,51 @@
           const text = await resp.text().catch(() => '')
           throw new Error(`Request failed: ${resp.status} ${resp.statusText} - ${text}`)
         }
-        const data = await resp.json().catch(() => ({}))
+        const data = await resp.json().catch(() => null)
 
-        const normalized = { ...data }
-        normalized.case_id =
-          data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
-        normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+        // Normalize two supported shapes:
+        // 1) Backend returns an array of rows: [{ case_id, activity, timestamp, resource, 'Satisfied?' }, ...]
+        // 2) Backend returns an object { case_id, events: [...] }
+        let normalized = { case_id: null, status: null, events: [] }
 
-        normalized.events = (data.events || []).map((ev) => {
-          const e = { ...ev }
-          e.activity =
-            e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
-          e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
-          e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
-          return e
-        })
-
-        // deviations may be provided by backend or absent
-        deviations.value = data.deviations ?? null
+        if (Array.isArray(data)) {
+          const rows = data
+          if (rows.length > 0) {
+            normalized.case_id =
+              rows[0].case_id ?? rows[0].caseId ?? rows[0]['case:concept:name'] ?? rows[0].case ?? rows[0].id
+            normalized.status = rows[0].status ?? rows[0]['Satisfied?'] ?? rows[0].satisfied
+          }
+          normalized.events = (rows || []).map((row) => {
+            const e = {}
+            e.activity =
+              row.activity ?? row['concept:name'] ?? row['concept_name'] ?? row['Activity'] ?? row.name ?? ''
+            e.timestamp = row.timestamp ?? row['time:timestamp'] ?? row.time ?? row.date ?? row.ts
+            e.resource = row.resource ?? row['org:resource'] ?? row['resource'] ?? row.res
+            return e
+          })
+          deviations.value = null
+        } else if (data && typeof data === 'object') {
+          normalized = { ...data }
+          normalized.case_id =
+            data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
+          normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+          normalized.events = (data.events || []).map((ev) => {
+            const e = { ...ev }
+            e.activity =
+              e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
+            e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
+            e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
+            return e
+          })
+          deviations.value = data.deviations ?? null
+        } else {
+          normalized = { case_id: caseIdToLoad, status: null, events: [] }
+          deviations.value = null
+        }
 
         trace.value = normalized
       } catch (err) {
-        if (err.name === 'AbortError') return
+        if (err?.name === 'AbortError') return
         console.error('Failed to load trace', err)
         trace.value = null
       }
@@ -215,24 +237,6 @@
         setBreakpoint(trace.value.events.length - 1)
       }
     }
-
-    function closeBreakpoint() {
-      breakpointIndex.value = null
-    }
-
-    const breakpointInfo = computed(() => {
-      if (breakpointIndex.value === null || !trace.value || !trace.value.events) return null
-      const ev = trace.value.events[breakpointIndex.value]
-      const prev = breakpointIndex.value > 0 ? trace.value.events[breakpointIndex.value - 1] : null
-      const dur = prev && ev && ev.timestamp && prev.timestamp ? duration(prev.timestamp, ev.timestamp) : null
-      return {
-        index: breakpointIndex.value,
-        activity: ev.activity,
-        timestamp: ev.timestamp,
-        resource: ev.resource,
-        durationFromPrev: dur,
-      }
-    })
 </script>
 
 <style scoped>

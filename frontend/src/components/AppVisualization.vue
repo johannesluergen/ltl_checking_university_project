@@ -387,6 +387,69 @@ const caseKey = computed(() => {
   return props.mapping?.caseId || 'case_id'
 })
 
+// Local per-case trace cache (populated when a card is opened)
+const caseCache = ref({})
+const caseLoading = ref({})
+const _controllers = {}
+
+async function fetchTraceForCase(caseId) {
+  if (!caseId) return null
+  if (caseCache.value[caseId]) return caseCache.value[caseId]
+  caseLoading.value[caseId] = true
+  try {
+    if (_controllers[caseId]) {
+      try { _controllers[caseId].abort() } catch {}
+    }
+    const controller = new AbortController()
+    _controllers[caseId] = controller
+    const resp = await fetch(`${API_BASE}/evaluate/trace-view-of-case-${encodeURIComponent(caseId)}`, { signal: controller.signal, headers: { Accept: 'application/json' } })
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '')
+      throw new Error(`Trace fetch failed ${resp.status} ${resp.statusText} - ${txt}`)
+    }
+    const data = await resp.json().catch(() => null)
+
+    let normalized = { case_id: null, status: null, events: [] }
+    if (Array.isArray(data)) {
+      const rows = data
+      if (rows.length > 0) {
+        normalized.case_id = rows[0].case_id ?? rows[0].caseId ?? rows[0]['case:concept:name'] ?? rows[0].case ?? rows[0].id
+        normalized.status = rows[0].status ?? rows[0]['Satisfied?'] ?? rows[0].satisfied
+      }
+      normalized.events = (rows || []).map((row) => {
+        const e = {}
+        e.activity = row.activity ?? row['concept:name'] ?? row['concept_name'] ?? row['Activity'] ?? row.name ?? ''
+        e.timestamp = row.timestamp ?? row['time:timestamp'] ?? row.time ?? row.date ?? row.ts
+        e.resource = row.resource ?? row['org:resource'] ?? row['resource'] ?? row.res
+        return e
+      })
+    } else if (data && typeof data === 'object') {
+      normalized = { ...data }
+      normalized.case_id = data.case_id ?? data.caseId ?? data['case:concept:name'] ?? data.case ?? data.id
+      normalized.status = data.status ?? data['Satisfied?'] ?? data.satisfied
+      normalized.events = (data.events || []).map((ev) => {
+        const e = { ...ev }
+        e.activity = e.activity ?? e['concept:name'] ?? e['concept_name'] ?? e['Activity'] ?? e.name ?? ''
+        e.timestamp = e.timestamp ?? e['time:timestamp'] ?? e.time ?? e.date ?? e.ts
+        e.resource = e.resource ?? e['org:resource'] ?? e['resource'] ?? e.res
+        return e
+      })
+    } else {
+      normalized = { case_id: caseId, status: null, events: [] }
+    }
+
+    caseCache.value[caseId] = normalized
+    caseLoading.value[caseId] = false
+    delete _controllers[caseId]
+    return normalized
+  } catch (err) {
+    caseLoading.value[caseId] = false
+    delete _controllers[caseId]
+    console.error('Failed to fetch trace for case', caseId, err)
+    return null
+  }
+}
+
 
 function setOperator(index, op) {
   const current = operators.value[index]
@@ -457,6 +520,18 @@ function statusValue(entry) {
 function activityDisplay(entry) {
   if (!entry) return 'No Activities'
 
+  // Prefer cached per-case events if available
+  try {
+    const cid = resolveCaseId(entry)
+    const cached = caseCache.value?.[cid]
+    if (cached && Array.isArray(cached.events) && cached.events.length) {
+      const activities = cached.events.map((e) => e?.activity ?? '').filter((a) => !!a)
+      return activities.length ? activities.join(' → ') : 'No Activities'
+    }
+  } catch (e) {
+    // ignore and fall back to entry-level values
+  }
+
   // If the case preview provides an events array, extract activity names
   if (entry.events && Array.isArray(entry.events) && entry.events.length) {
     const activities = entry.events
@@ -498,6 +573,8 @@ function addFieldPair() {
 }
 
 function openTrace(caseId) {
+  // Kick off a background fetch to populate a per-case cache for activities
+  fetchTraceForCase(caseId).catch(() => {})
   selectedCase.value = caseId
   traceDialogVisible.value = true
 }
