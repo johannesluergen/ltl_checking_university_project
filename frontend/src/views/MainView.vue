@@ -26,6 +26,8 @@
     v-model:visible="isViewerOpen"
     modal
     class="viewer-dialog"
+    headerClass="viewer-header"
+    contentClass="viewer-content"
     :closable="true"
     :style="{ width: '80vw', maxWidth: '1400px' }"
     :contentStyle="{ padding: '0', height: '75vh', overflow: 'hidden' }"
@@ -308,28 +310,27 @@ async function openVariantsFromTraceViewer(payload) {
 </script>
 
 <style scoped>
-.viewer-dialog :deep(.p-dialog) {
-  border-radius: 16px;
-  overflow: hidden;
-}
-
-.viewer-dialog :deep(.p-dialog-header) {
-  padding: 0 !important;
+:global(.viewer-header) {
+  height: 72px;
   min-height: 72px;
+  padding: 0 !important;
+
   display: flex;
   align-items: center;
 
-  background: linear-gradient(90deg, #000000, #1a1a1a);
-  color: white;
+  background: linear-gradient(90deg, #000000, #1a1a1a) !important;
+  color: #fff !important;
 
   border-radius: 16px 16px 0 0;
+  position: relative;
 }
 
-.viewer-dialog :deep(.p-dialog-header-content) {
+:global(.viewer-header .p-dialog-header-content) {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0 !important;
 }
 
 .viewer-header-inner {
@@ -338,27 +339,20 @@ async function openVariantsFromTraceViewer(payload) {
   font-size: 22px;
   font-weight: 700;
   padding: 0 56px;
+  box-sizing: border-box;
 }
 
-.viewer-dialog :deep(.p-dialog-header-icons) {
+:global(.viewer-header .p-dialog-header-icons) {
   position: absolute;
-  right: 14px;
+  right: 16px;
   top: 50%;
   transform: translateY(-50%);
 }
 
-.viewer-dialog :deep(.p-dialog-header-icon),
-.viewer-dialog :deep(.p-dialog-header-close) {
-  color: white !important;
+:global(.viewer-header .p-dialog-header-close) {
+  color: #fff !important;
 }
-
-.viewer-dialog :deep(.p-dialog-header-icon:hover),
-.viewer-dialog :deep(.p-dialog-header-close:hover) {
+:global(.viewer-header .p-dialog-header-close:hover) {
   background: rgba(255, 255, 255, 0.12) !important;
-}
-
-.viewer-dialog :deep(.p-dialog-content) {
-  padding: 0 !important;
-  overflow: hidden;
 }
 </style>
