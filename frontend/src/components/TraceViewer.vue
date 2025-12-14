@@ -1,103 +1,107 @@
 <template>
-  <div v-if="trace" class="trace-container">
-    <!-- Header -->
-    <header class="trace-top">
-      <div>
-        <strong>Case:</strong> {{ trace.case_id }}
-        |
-        <strong>Status:</strong>
-        <span>{{ trace.status }}</span>
+  <div class="trace-root">
+    <div v-if="trace" class="trace-body">
+      <!-- Header -->
+      <header class="trace-top">
+        <div>
+          <strong>Case:</strong> {{ trace.case_id }}
+          |
+          <strong>Status:</strong>
+          <span>{{ trace.status }}</span>
+        </div>
+        <div class="trace-actions">
+          <Button class="bp-button" label="View variants" @click="openVariantsDialog" />
+          <Button
+            class="bp-button"
+            label="Point out breakpoint"
+            @click="pointOutBreakpoint"
+            :loading="breakpointLoading"
+          />
+        </div>
+      </header>
+      <div v-if="breakpointInfo" class="bp-banner">
+        Breaking point: {{ breakpointInfo.activity_name }} (step
+        {{ breakpointInfo.index_in_trace + 1 }})
       </div>
-      <div class="trace-actions">
-        <Button class="bp-button" label="View variants" @click="openVariantsDialog" />
-        <Button
-          class="bp-button"
-          label="Point out breakpoint"
-          @click="pointOutBreakpoint"
-          :loading="breakpointLoading"
-        />
-      </div>
-    </header>
-    <div v-if="breakpointInfo" class="bp-banner">
-      Breaking point: {{ breakpointInfo.activity_name }} (step
-      {{ breakpointInfo.index_in_trace + 1 }})
-    </div>
-    <div v-else-if="breakpointError" class="bp-error-wrapper">
-      <div class="bp-banner error">
-        {{ breakpointError }}
-      </div>
-    </div>
-
-    <!-- Category-Selection -->
-    <div
-      v-if="isCategoryDialogOpen"
-      class="category-dialog-backdrop"
-      @click.self="cancelDialogCategory"
-    >
-      <div class="category-dialog">
-        <h3>Select category</h3>
-        <label class="category-dialog-label">
-          Category:
-          <select v-model="selectedCategory">
-            <option value="all">all</option>
-            <option value="mixed">mixed</option>
-            <option value="pure_SAT">pure_SAT</option>
-            <option value="pure_NSAT">pure_NSAT</option>
-          </select>
-        </label>
-
-        <div class="category-dialog-actions">
-          <button type="button" @click="cancelDialogCategory">Cancel</button>
-          <button type="button" @click="confirmCategory">Show variants</button>
+      <div v-else-if="breakpointError" class="bp-error-wrapper">
+        <div class="bp-banner error">
+          {{ breakpointError }}
         </div>
       </div>
-    </div>
 
-    <!-- Timeline -->
-    <div class="trace-header-row">
-      <span class="trace-header-left">Activity</span>
-      <span class="trace-header-right">Timestamp — Resource (SAT)</span>
-    </div>
-    <ul>
-      <li
-        v-for="(event, index) in trace.events"
-        :key="index"
-        class="trace-event-row"
-        :class="{ 'bp-active': breakpointIndex === index }"
+      <!-- Category-Selection -->
+      <div
+        v-if="isCategoryDialogOpen"
+        class="category-dialog-backdrop"
+        @click.self="cancelDialogCategory"
       >
-        <div class="trace-col-left">
-          <strong>{{ index + 1 }}.</strong>
-          {{ event.activity }}
+        <div class="category-dialog">
+          <h3>Select category</h3>
+          <label class="category-dialog-label">
+            Category:
+            <select v-model="selectedCategory">
+              <option value="all">all</option>
+              <option value="mixed">mixed</option>
+              <option value="pure_SAT">pure_SAT</option>
+              <option value="pure_NSAT">pure_NSAT</option>
+            </select>
+          </label>
+
+          <div class="category-dialog-actions">
+            <button type="button" @click="cancelDialogCategory">Cancel</button>
+            <button type="button" @click="confirmCategory">Show variants</button>
+          </div>
         </div>
+      </div>
 
-        <div class="trace-col-right">
-          <small>{{ formatTimestamp(event.timestamp) }}</small>
-          <span v-if="event.resource"> — {{ event.resource }}</span>
-          <small v-if="event.satisfied" style="margin-left: 8px">({{ event.satisfied }})</small>
+      <div class="trace-scroll">
+        <!-- Timeline -->
+        <div class="trace-header-row">
+          <span class="trace-header-left">Activity</span>
+          <span class="trace-header-right">Timestamp — Resource (SAT)</span>
         </div>
-      </li>
-    </ul>
-  </div>
+        <ul>
+          <li
+            v-for="(event, index) in trace.events"
+            :key="index"
+            class="trace-event-row"
+            :class="{ 'bp-active': breakpointIndex === index }"
+          >
+            <div class="trace-col-left">
+              <strong>{{ index + 1 }}.</strong>
+              {{ event.activity }}
+            </div>
 
-  <div v-else>
-    <em>Trace loading...</em>
-  </div>
-  <div v-if="deviations">
-    <h3>Deviation View</h3>
+            <div class="trace-col-right">
+              <small>{{ formatTimestamp(event.timestamp) }}</small>
+              <span v-if="event.resource"> — {{ event.resource }}</span>
+              <small v-if="event.satisfied" style="margin-left: 8px">({{ event.satisfied }})</small>
+            </div>
+          </li>
+        </ul>
 
-    <ul>
-      <li v-for="(d, i) in deviations" :key="i">
-        <span v-if="d.type === 'normal'">
-          {{ d.activity }}
-        </span>
+        <div v-if="deviations">
+          <h3>Deviation View</h3>
+          <ul>
+            <li v-for="(d, i) in deviations" :key="i">
+              <span v-if="d.type === 'normal'">
+                {{ d.activity }}
+              </span>
 
-        <span v-else-if="d.type === 'missing'"> Missing: {{ d.activity }} </span>
+              <span v-else-if="d.type === 'missing'"> Missing: {{ d.activity }} </span>
 
-        <span v-else-if="d.type === 'extra'"> Extra: {{ d.activity }} </span>
+              <span v-else-if="d.type === 'extra'"> Extra: {{ d.activity }} </span>
 
-        <span v-else> Expected: {{ d.expected }} → Found: {{ d.actual }} </span>
-      </li>
-    </ul>
+              <span v-else> Expected: {{ d.expected }} → Found: {{ d.actual }} </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="trace-loading">
+      <em>Trace loading...</em>
+    </div>
   </div>
 </template>
 
@@ -308,6 +312,36 @@ function cancelDialogCategory() {
 </script>
 
 <style scoped>
+.trace-root {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.trace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 14px;
+  box-sizing: border-box;
+}
+
+.trace-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 6px;
+  box-sizing: border-box;
+  scrollbar-gutter: stable;
+}
+
+.trace-loading {
+  padding: 16px;
+}
+
 .breakpoint-panel {
   position: absolute;
   right: 12px;
@@ -368,8 +402,8 @@ function cancelDialogCategory() {
   align-items: center;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
-  padding: 8px 10px;
-  margin: 6px 0;
+  padding: 4px 6px;
+  margin: 3px 0;
 }
 
 .trace-col-right {
