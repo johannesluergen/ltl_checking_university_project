@@ -220,7 +220,24 @@
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -252,7 +269,24 @@
             <div style="margin-top: 6px">
               <strong>Activities:</strong>
               <div class="activities" style="margin-top: 6px">
-                <span class="activity">{{ activityDisplay(entry) }}</span>
+                <template v-if="activitiesPreviewForCase(resolveCaseId(entry)).shown?.length">
+                  <span
+                    v-for="(act, idx) in activitiesPreviewForCase(resolveCaseId(entry)).shown"
+                    :key="`${resolveCaseId(entry)}-act-${idx}-${act}`"
+                    class="activity-chip"
+                    :title="act"
+                  >
+                    {{ act }}
+                  </span>
+                  <span
+                    v-if="activitiesPreviewForCase(resolveCaseId(entry)).remaining > 0"
+                    class="activity-chip more-chip"
+                    :title="`${activitiesPreviewForCase(resolveCaseId(entry)).remaining} more activities`"
+                  >
+                    +{{ activitiesPreviewForCase(resolveCaseId(entry)).remaining }}
+                  </span>
+                </template>
+                <span v-else class="activity-chip empty">Open trace to load activities</span>
               </div>
             </div>
           </div>
@@ -271,7 +305,7 @@
     :style="{ width: '700px' }"
   >
     <div style="min-height: 300px">
-      <TraceViewer :caseId="selectedCase" :cases="props.cases" />
+      <TraceViewer :caseId="selectedCase" :cases="props.cases" @traceLoaded="onTraceLoaded" />
     </div>
   </Dialog>
 
@@ -598,6 +632,25 @@ function openTrace(caseId) {
   fetchTraceForCase(caseId).catch(() => {})
   selectedCase.value = caseId
   traceDialogVisible.value = true
+}
+
+function onTraceLoaded(payload) {
+  const caseId = payload?.caseId
+  const activities = payload?.activities
+  const remaining = payload?.remaining
+  if (!caseId || !Array.isArray(activities)) return
+  caseActivities.value = {
+    ...caseActivities.value,
+    [caseId]: { shown: activities, remaining: typeof remaining === 'number' ? remaining : 0 },
+  }
+}
+
+function activitiesPreviewForCase(caseId) {
+  const preview = caseActivities.value?.[caseId]
+  if (!preview || !Array.isArray(preview.shown) || preview.shown.length === 0) {
+    return { shown: [], remaining: 0 }
+  }
+  return { shown: preview.shown, remaining: preview.remaining || 0 }
 }
 
 onMounted(async () => {
@@ -1324,12 +1377,21 @@ h2 {
   gap: 6px;
 }
 
-.activity {
+.activity-chip {
   background: #eef2ff;
   color: #1f2937;
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
+}
+
+.activity-chip.more-chip {
+  background: #fef9c3;
+}
+
+.activity-chip.empty {
+  background: #f3f4f6;
+  color: #6b7280;
 }
 
 .error {

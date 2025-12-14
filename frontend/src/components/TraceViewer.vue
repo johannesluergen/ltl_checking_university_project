@@ -122,6 +122,8 @@ const props = defineProps({
   },
 })
 
+const emit = defineEmits(['traceLoaded'])
+
 const trace = ref(null)
 const deviations = ref(null)
 const breakpointIndex = ref(null)
@@ -220,6 +222,16 @@ async function loadTrace(caseIdToLoad, signal) {
       status,
       events: normalizedEvents,
     }
+
+    const allActivities = normalizedEvents.map((e) => e.activity).filter(Boolean)
+    const shownActivities = allActivities.slice(0, 10)
+    const remainingCount = Math.max(allActivities.length - shownActivities.length, 0)
+
+    emit('traceLoaded', {
+      caseId: caseIdToLoad,
+      activities: shownActivities,
+      remaining: remainingCount,
+    })
   } catch (err) {
     if (err.name === 'AbortError') return
     console.error('Failed to load trace', err)
