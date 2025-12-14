@@ -11,18 +11,40 @@
 
   <div v-if="trace">
     <!-- Header -->
-    <header>
-      <strong>Case:</strong> {{ trace.case_id }}
-      |
-      <strong>Status:</strong>
-      <span>{{ trace.status }}</span>
+    <header class="trace-header">
+      <div class="trace-header-left">
+        <strong>Case:</strong>
+        <span class="case-id">{{ trace.case_id }}</span>
+        <span class="sep">|</span>
+        <strong>Status:</strong>
+        <span class="status-value">{{ trace.status }}</span>
+      </div>
+      <div class="trace-header-right">
         <Button
           class="bp-button"
-          style="float:right"
           label="Point out breakpoint"
+          :disabled="breakpointLoading"
           @click="pointOutBreakpoint"
         />
+      </div>
     </header>
+
+    <div v-if="breakpointLoading" class="bp-status">Locating breakpoint…</div>
+    <div v-else-if="breakpointError" class="bp-error">{{ breakpointError }}</div>
+
+    <!-- Breakpoint info panel -->
+    <div v-if="breakpointInfo" class="breakpoint-panel">
+      <div class="bp-panel-header">
+        <strong>Breakpoint</strong>
+        <button class="bp-close" @click="breakpointIndex = null">✕</button>
+      </div>
+      <div class="bp-panel-body">
+        <div class="bp-field"><strong>Activity:</strong> {{ breakpointInfo.activity }}</div>
+        <div class="bp-field"><strong>Resource:</strong> <span class="bp-resource">{{ breakpointInfo.resource ?? '-' }}</span></div>
+        <div class="bp-field"><strong>Timestamp:</strong> {{ formatTimestamp(breakpointInfo.timestamp) }}</div>
+        <div v-if="breakpointInfo.durationFromPrev !== null" class="bp-field"><strong>Duration from prev:</strong> {{ breakpointInfo.durationFromPrev }}s</div>
+      </div>
+    </div>
 
     <!-- Timeline -->
     <ul>
@@ -30,23 +52,16 @@
         v-for="(event, index) in trace.events"
         :key="index"
         class="trace-event-row"
+        :class="{ 'breakpoint-row': breakpointIndex === index }"
+        :ref="(el) => (eventRefs[index] = el)"
       >
-        <div>
-          <strong>{{ index + 1 }}.</strong>
-          {{ event.activity }}
+        <div class="event-main">
+          <!-- <div v-if="event.resource" class="event-resource">{{ event.resource }}</div> -->
+          <div class="event-activity"><strong>{{ index + 1 }}.</strong> {{ event.activity }}</div>
         </div>
 
-        <div>
-          <small>{{ formatTimestamp(event.timestamp) }}</small>
-          <span v-if="event.resource"> — {{ event.resource }}</span>
-          <Button
-            class="bp-inline"
-            style="margin-left:8px"
-            label="BP"
-            severity="info"
-            @click.stop="setBreakpoint(index)"
-            aria-label="Mark breakpoint at this activity"
-          />
+        <div class="event-meta">
+          <small class="event-timestamp">{{ formatTimestamp(event.timestamp) }}</small>
         </div>
       </li>
     </ul>
@@ -85,7 +100,7 @@
 
 <script setup>
   import Button from 'primevue/button'
-  import { defineProps, computed, ref, watch, onUnmounted } from 'vue'
+  import { defineProps, ref, watch, onUnmounted, computed, nextTick } from 'vue'
 
     const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
@@ -104,6 +119,30 @@
     const trace = ref(null)
     const deviations = ref(null)
     const breakpointIndex = ref(null)
+    const breakpointLoading = ref(false)
+    const breakpointError = ref(null)
+    const eventRefs = ref([])
+
+    const breakpointInfo = computed(() => {
+      if (breakpointIndex.value === null || !trace.value || !trace.value.events) return null
+      const idx = breakpointIndex.value
+      const ev = trace.value.events[idx]
+      if (!ev) return null
+      const prev = idx > 0 ? trace.value.events[idx - 1] : null
+      let dur = null
+      try {
+        if (prev && ev && prev.timestamp && ev.timestamp) {
+          dur = Math.round((new Date(ev.timestamp) - new Date(prev.timestamp)) / 1000)
+        }
+      } catch {}
+      return {
+        index: idx,
+        activity: ev.activity,
+        timestamp: ev.timestamp,
+        resource: ev.resource,
+        durationFromPrev: dur,
+      }
+    })
 
     let controller = null
 
@@ -140,9 +179,6 @@
         }
         const data = await resp.json().catch(() => null)
 
-        // Normalize two supported shapes:
-        // 1) Backend returns an array of rows: [{ case_id, activity, timestamp, resource, 'Satisfied?' }, ...]
-        // 2) Backend returns an object { case_id, events: [...] }
         let normalized = { case_id: null, status: null, events: [] }
 
         if (Array.isArray(data)) {
@@ -195,10 +231,6 @@
             return ts
         }
     }
-    
-    function duration(prev, curr) {
-        return (new Date(curr) - new Date(prev)) / 1000
-    }
 
     function resolveCaseIdFromEntry(entry) {
       return (
@@ -207,39 +239,137 @@
     }
 
     // Breakpoint handling
-    function setBreakpoint(idx) {
+    async function setBreakpoint(idx) {
       if (!trace.value || !trace.value.events) return
       if (idx < 0 || idx >= trace.value.events.length) return
       breakpointIndex.value = idx
+      // wait for DOM to render the new state
+      await nextTick()
+      // remove previous highlights
+      try {
+        (eventRefs.value || []).forEach((el) => {
+          if (el && el.classList) el.classList.remove('breakpoint-highlight')
+        })
+      } catch {}
+      // highlight and scroll to selected event
+      const el = (eventRefs.value || [])[idx]
+      if (el) {
+        try {
+          if (el.classList) el.classList.add('breakpoint-highlight')
+        } catch {}
+        try {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        } catch (e) {
+          try { el.scrollIntoView() } catch {}
+        }
+      }
     }
 
-    function pointOutBreakpoint() {
-      // Prefer a deviation-based breakpoint if available
-      if (deviations.value && Array.isArray(deviations.value) && deviations.value.length) {
-        // Try to find a deviation that maps to an event index
-        const dev = deviations.value[0]
-        if (dev && typeof dev.index === 'number') {
-          setBreakpoint(dev.index)
+    async function pointOutBreakpoint() {
+    // clear previous error
+    breakpointError.value = null
+
+    // if we already have deviations and they contain index info, use it immediately
+    if (deviations.value && Array.isArray(deviations.value) && deviations.value.length) {
+      const dev = deviations.value[0]
+      if (dev && typeof dev.index === 'number') {
+        setBreakpoint(dev.index)
+        return
+      }
+      if (dev && dev.activity && trace.value && Array.isArray(trace.value.events)) {
+        const idx = trace.value.events.findIndex((e) => e.activity === dev.activity)
+        if (idx >= 0) {
+          setBreakpoint(idx)
           return
         }
-        // fallback: if deviation lists activity names, try to match first
-        if (dev && dev.activity) {
-          const idx = trace.value.events.findIndex((e) => e.activity === dev.activity)
-          if (idx >= 0) {
-            setBreakpoint(idx)
-            return
-          }
-        }
-      }
-
-      // Fallback: choose the last event as the breakpoint
-      if (trace.value && trace.value.events && trace.value.events.length) {
-        setBreakpoint(trace.value.events.length - 1)
       }
     }
+
+    if (!trace.value?.case_id) {
+      const cid = props.caseId ?? null
+      if (!cid) {
+        if (trace.value && trace.value.events && trace.value.events.length) {
+          setBreakpoint(trace.value.events.length - 1)
+        }
+        return
+      }
+    }
+
+    const caseIdToQuery = trace.value?.case_id ?? props.caseId
+
+    breakpointLoading.value = true
+    let controllerLocal = new AbortController()
+    try {
+      const resp = await fetch(
+        `${API_BASE}/evaluate/find-breaking-point-for-case-${encodeURIComponent(caseIdToQuery)}`,
+        { signal: controllerLocal.signal, headers: { Accept: 'application/json' } }
+      )
+      if (!resp.ok) {
+        const txt = await resp.text().catch(() => '')
+        if (resp.status === 400) {
+          try {
+            const parsed = JSON.parse(txt)
+            breakpointError.value = parsed.detail || parsed.message || txt || 'Finder not available for this case.'
+          } catch {
+            breakpointError.value = txt || 'Finder not available for this case.'
+          }
+        } else {
+          breakpointError.value = `Breakpoint lookup failed: ${resp.status} ${resp.statusText}`
+        }
+        // fallback behaviour: keep previous logic (choose last event if any)
+        if (trace.value && trace.value.events && trace.value.events.length) {
+          setBreakpoint(trace.value.events.length - 1)
+        }
+        return
+      }
+
+      const data = await resp.json().catch(() => null)
+      // backend returns { "index_in_trace": int, "activity_name": "..." }
+      const idx = data?.index_in_trace ?? data?.index ?? null
+      if (typeof idx === 'number') {
+        setBreakpoint(idx)
+        // optionally scroll into view or show UI; leave to existing UI handling
+      } else if (data?.activity_name) {
+        // try to match by activity name if index missing
+        const match = trace.value?.events?.findIndex((e) => e.activity === data.activity_name)
+        if (match >= 0) {
+          setBreakpoint(match)
+        } else {
+          breakpointError.value = 'Finder returned activity name but could not match it in the trace.'
+        }
+      } else {
+        breakpointError.value = 'Finder returned unexpected payload.'
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        breakpointError.value = 'Breakpoint lookup aborted.'
+      } else {
+        console.error('Finder error', err)
+        breakpointError.value = 'Network error while looking up breakpoint.'
+      }
+    } finally {
+      breakpointLoading.value = false
+    }
+}
 </script>
 
 <style scoped>
+.trace-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 12px;
+}
+.trace-header-left {
+display: flex;
+align-items: center;
+gap: 8px;
+flex: 1 1 auto;
+min-width: 0;
+}
+.trace-header-right {
+flex: 0 0 auto;
+}
 
 .breakpoint-panel {
   position: absolute;
@@ -251,11 +381,32 @@
   padding: 10px;
   z-index: 40;
   width: 260px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
 }
 
 .bp-button {
-  font-size: 0.9rem;
+  font-size: 1rem;
+  padding: 6px 10px;
+  min-width: 140px;
+}
+
+.bp-status { font-size: .9rem; color: #0f172a; margin: 6px 0; }
+.bp-error { font-size: .9rem; color: #b91c1c; margin: 6px 0; }
+
+.bp-close {
+  float: right;
+  color: grey;
+  font-weight: bold;;
+
+  background: white;
+  
+  border: none;
+  border-radius: 2px;
+  text-align: center;
+  padding-bottom: 2px;
+}
+.bp-close:hover{
+  background: linear-gradient(90deg, #000000, #1a1a1a);
+  
 }
 
 .bp-inline >>> button,
@@ -268,6 +419,13 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.breakpoint-highlight {
+  background: rgba(99, 102, 241, 0.08);
+  border-left: 3px solid rgba(99, 102, 241, 0.9);
+  padding-left: 8px;
+  border-radius: 4px;
 }
 
 

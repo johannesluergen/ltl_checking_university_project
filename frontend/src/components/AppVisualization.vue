@@ -359,8 +359,6 @@ const dialogCaseEntry = ref(null)
 const selectedCategory = ref('all')
 
 
-// When the window width becomes <= 2/3 of the physical screen width,
-// hide the stats panel here and show it in the sidebar instead.
 const showStatsInVisualization = computed(() => {
   try {
     const screenWidth = typeof window !== 'undefined' && window.screen && window.screen.width ? window.screen.width : 1920
@@ -553,6 +551,29 @@ function activityDisplay(entry) {
   )
 }
 
+watch(
+  () => props.cases,
+  (casesArr) => {
+    if (!Array.isArray(casesArr) || casesArr.length === 0) return
+    const limit = 12
+    let started = 0
+    for (const entry of casesArr) {
+      if (started >= limit) break
+      try {
+        const cid = resolveCaseId(entry)
+        if (!cid) continue
+        if (!caseCache.value[cid] && !caseLoading.value[cid]) {
+          fetchTraceForCase(cid).catch(() => {})
+          started += 1
+        }
+      } catch (e) {
+        // ignore and continue
+      }
+    }
+  },
+  { immediate: true }
+)
+
 const satCases = computed(() => (props.cases || []).filter((entry) => statusValue(entry) === 'SAT'))
 
 const nsatCases = computed(() =>
@@ -576,11 +597,6 @@ function openTrace(caseId) {
   // Kick off a background fetch to populate a per-case cache for activities
   fetchTraceForCase(caseId).catch(() => {})
   selectedCase.value = caseId
-  traceDialogVisible.value = true
-}
-
-function openAllTraces() {
-  selectedCase.value = null
   traceDialogVisible.value = true
 }
 
