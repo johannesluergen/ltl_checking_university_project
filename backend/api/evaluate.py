@@ -175,7 +175,7 @@ def evaluate(expanded_flag: bool = False):
     clean_log[mapping_cols["activity"]] = clean_log[mapping_cols["activity"]].astype(str)
     # PM4PY filter functions expect the timestamp column to be of type datetime (TIME-ZONE AWARE]
     clean_log[mapping_cols["timestamp"]] = pd.to_datetime(
-        clean_log[mapping_cols["timestamp"]], utc=True
+        clean_log[mapping_cols["timestamp"]], utc=True, dayfirst=True
     )
     _ensure_columns_exist(clean_log, mapping_cols)
 
