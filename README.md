@@ -13,15 +13,19 @@ The project is under active development, hence several components are still stub
 
 ```
 ltl/
+├── .dockerignore                # Docker build ignore rules
 ├── .gitattributes               # Force LF for Husky scripts (cross-platform safety)
 ├── .gitignore                   # Git ignore rules
 ├── .flake8                      # Backend linting rules
 ├── pyproject.toml               # Black + isort config for backend
 ├── README.md                    # This document
+├── docker-compose.yml           # Docker Compose config (frontend + backend)
+├── docker-stack.yml             # Docker Swarm stack config
 ├── docs/
-    ├── images/
+│   ├── images/
 │   └── user_manual.md           # Draft user documentation
 ├── backend/
+│   ├── Dockerfile               # Backend container image
 │   ├── api/
 │   │   ├── eventlog.py          # Event log upload, mapping, and preview endpoints
 │   │   ├── evaluate.py          # Evaluate endpoint (filtering functionality)
@@ -35,6 +39,8 @@ ltl/
 │   ├── main.py                  # FastAPI entry point
 │   └── requirements.txt         # Backend Python dependencies
 ├── frontend/
+│   ├── .editorconfig            # Frontend editor settings
+│   ├── Dockerfile               # Frontend build + nginx image
 │   ├── .prettierrc.json         # Frontend formatting rules
 │   ├── eslint.config.js         # ESLint flat configuration
 │   ├── index.html               # Vite dev entrypoint
@@ -44,6 +50,9 @@ ltl/
 │   │   └── index.html
 │   ├── src/
 │   │   ├── App.vue
+│   │   ├── assets/
+│   │   │   ├── images/           # User manual screenshots
+│   │   │   └── user_manual.md    # User manual content
 │   │   ├── main.js
 │   │   ├── router/
 │   │   │   └── index.js
@@ -51,14 +60,20 @@ ltl/
 │   │   │   ├── AppGuide.vue
 │   │   │   ├── AppHeader.vue
 │   │   │   ├── AppSidebar.vue
+│   │   │   ├── AppVariants.vue
 │   │   │   ├── AppVisualization.vue
 │   │   │   ├── MapColumns.vue
 │   │   │   ├── SwitchButton.vue
+│   │   │   ├── TraceViewer.vue
 │   │   │   └── UploadWindow.vue
+│   │   ├── utils/
+│   │   │   └── api.js            # API base URL + request helper
 │   │   └── views/
 │   │       ├── MainView.vue
 │   │       └── UploadView.vue
 │   └── vite.config.js
+├── nginx/
+│   └── default.conf             # Nginx SPA + /api proxy config
 ├── testing/
 │   └──test_files                # some event log files for testing
 │   └──integration_tests         # some integration tests of our API
@@ -140,6 +155,21 @@ python -m pytest testing/integration_tests -v -s
 python -m pytest testing/performance_tests -v -s
 ```
 will run currently available automated tests with FastAPI's TestClient, which simulates a running HTTP server (no need for uvicorn here).
+
+---
+
+## Deployment (Docker)
+
+### Compose
+
+```bash
+docker compose up --build
+```
+
+Frontend: **http://localhost:8080**  
+API: **http://localhost:8080/api** (nginx proxies to backend)
+
+In Docker deployments uploads pass through Nginx; if large uploads fail with 413, ensure nginx sets client_max_body_size (e.g., 200m).
 
 ---
 
