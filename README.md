@@ -138,6 +138,8 @@ python -m pytest testing/integration_tests -v -s
 
 # for certain performance measures, run the following (will take a bit longer)
 python -m pytest testing/performance_tests -v -s
+# for more assessment performance tests (take roughly 4 minutes!) run
+python -m pytest testing/assessment_performance_tests -v -s
 ```
 will run currently available automated tests with FastAPI's TestClient, which simulates a running HTTP server (no need for uvicorn here).
 
